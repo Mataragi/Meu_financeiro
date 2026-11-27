@@ -16,7 +16,11 @@ def _tratar_backup(df):
 
 def render_mobile_tools():
     with st.expander("⚙️ Ferramentas"):
-        st.subheader("💾 Backup")
+        st.subheader("💾 Backup de transações")
+        st.caption(
+            "O CSV inclui somente lançamentos da tabela de transações. "
+            "Dívidas informais, regras de recorrência e saldo inicial não são incluídos."
+        )
         backup = gerar_backup_transacoes()
         if backup:
             st.download_button(
@@ -29,7 +33,13 @@ def render_mobile_tools():
             st.info("Nenhum dado disponível para gerar backup.")
 
         st.divider()
-        st.subheader("♻️ Restaurar backup")
+        st.subheader("♻️ Restaurar backup de transações")
+        st.warning(
+            "A restauração só é permitida quando a tabela de transações está vazia. "
+            "Ela não mescla nem sobrescreve dados existentes. Ocorrências recorrentes "
+            "retornam como lançamentos históricos independentes; as regras de "
+            "recorrência não acompanham este CSV."
+        )
         arquivo_backup = st.file_uploader(
             "Upload do backup (.csv)",
             type="csv",

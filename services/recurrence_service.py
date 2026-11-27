@@ -162,12 +162,19 @@ def normalizar_dados_recorrencia(dados):
     elif vencimento is not None:
         vencimento = _normalizar_dia(vencimento, "vencimento")
 
+    tipo = normalizar_tipo(dados["tipo"])
+    forma_pagamento = normalizar_forma_pagamento(dados["forma_pagamento"])
+    if forma_pagamento == "Crédito" and tipo != "Despesa":
+        raise ValueError(
+            "A forma de pagamento Crédito só pode ser utilizada em Despesas."
+        )
+
     normalizados = {
         "descricao": _normalizar_descricao(dados["descricao"]),
         "valor": _normalizar_valor(dados.get("valor")),
-        "tipo": normalizar_tipo(dados["tipo"]),
+        "tipo": tipo,
         "categoria": _normalizar_categoria(dados["categoria"]),
-        "forma_pagamento": normalizar_forma_pagamento(dados["forma_pagamento"]),
+        "forma_pagamento": forma_pagamento,
         "vencimento": vencimento,
         "periodicidade": _normalizar_periodicidade(dados.get("periodicidade")),
         "dia_programado": _normalizar_dia(dados["dia_programado"], "dia_programado"),

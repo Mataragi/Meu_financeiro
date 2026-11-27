@@ -4,7 +4,7 @@
 
 **Versão:** 1.1
 **Status:** Documento Vivo
-**Última atualização:** Setembro de 2026
+**Última atualização:** 27 de novembro de 2026
 
 ---
 
@@ -121,13 +121,14 @@ Ela representa o fluxo financeiro.
 | Campo | Finalidade |
 |--------|------------|
 | id | Identificador único |
-| criado_em | Data de criação do registro |
-| data_transacao | Data em que a operação aconteceu |
-| ano | Ano do ciclo financeiro |
-| mes | Mês do ciclo financeiro |
+| criado_em | Instante em que o registro foi criado |
+| data_transacao | Data real em que a operação aconteceu ou a compra foi realizada |
+| data_liquidacao | Data efetiva em que o dinheiro entrou ou saiu |
+| ano | Ano da competência/ciclo financeiro |
+| mes | Mês da competência/ciclo financeiro |
 | descricao | Nome da movimentação |
 | valor | Valor financeiro |
-| tipo | Entrada ou Saída |
+| tipo | Receita ou Despesa; Entrada/Saída são nomenclaturas históricas normalizadas |
 | status | Pago ou Pendente |
 | categoria | O que foi gasto ou recebido |
 | forma_pagamento | Como a movimentação foi paga ou recebida |
@@ -138,9 +139,17 @@ Ela representa o fluxo financeiro.
 | recorrencia_id | Regra de recorrência que originou o lançamento, quando aplicável |
 | competencia_ocorrencia | Período lógico da ocorrência recorrente, quando aplicável |
 
-`data_transacao` e `criado_em` possuem significados diferentes. `criado_em` registra quando o sistema criou o registro; `data_transacao` registra quando a operação ocorreu.
+`data_transacao`, `criado_em` e `data_liquidacao` possuem significados diferentes:
+- `criado_em` registra quando o sistema criou o registro;
+- `data_transacao` registra quando a operação/compra ocorreu;
+- `data_liquidacao` registra quando o dinheiro efetivamente entrou ou saiu.
 
-`mes` e `ano` representam o ciclo financeiro ao qual o lançamento pertence e não devem ser tratados automaticamente como a data da operação.
+`mes` e `ano` representam a competência financeira do lançamento. Para compras
+no Crédito, representam a competência da fatura. A competência não deve ser
+tratada automaticamente como data da compra ou data da liquidação.
+
+A semântica e o uso desses campos na Timeline estão definidos na DEC-028 de
+`docs/06_DECISIONS.md`.
 
 ---
 
@@ -158,6 +167,36 @@ A categoria e a forma de pagamento são conceitos independentes.
 
 ---
 
+## Liquidação por RPC
+
+A função public.liquidar_transacoes(bigint[], date, jsonb, boolean) é a porta
+atômica de liquidação. O parâmetro p_permitir_credito deve permanecer falso
+para baixas comuns. Somente liquidar_fatura_cartao deve enviar verdadeiro; nesse
+modo a função valida no banco forma Crédito, tipo Despesa e competência única.
+A função tem EXECUTE concedido somente a service_role.
+
+A migração 20261127190000_enforce_credit_invoice_settlement.sql substitui a
+assinatura anterior. Ela deve ser aplicada antes do deploy do código que envia
+o novo parâmetro. Nenhuma migração foi aplicada em produção ou no projeto demo
+nesta etapa.
+
+---
+
+## Restauração atômica de backup
+
+A função public.restaurar_backup_transacoes(jsonb) recebe um lote de
+transações e exige que public.transacoes esteja vazia. Ela usa um lock
+SHARE ROW EXCLUSIVE antes de verificar a tabela e inserir todo o conjunto
+em uma única transação. Assim, duas restaurações concorrentes não conseguem
+passar simultaneamente pela condição de tabela vazia.
+
+A função insere somente as colunas financeiras permitidas; IDs e timestamps de
+criação são gerados pelo banco. EXECUTE é concedido somente a service_role.
+A migration 20261127190000_enforce_credit_invoice_settlement.sql instala esta
+função junto à atualização da RPC de liquidação.
+
+---
+
 ## Estados permitidos
 
 Status
@@ -167,8 +206,11 @@ Status
 
 Tipo
 
-- Entrada
-- Saída
+- Receita
+- Despesa
+
+Os valores históricos `Entrada` e `Saída` são normalizados para a nomenclatura
+oficial. Consulte DEC-024.
 
 Forma de pagamento
 
@@ -178,7 +220,14 @@ Forma de pagamento
 - Dinheiro
 - Outro
 
-Para uma nova compra com forma de pagamento `Crédito`, o status inicial é `Pendente`. Após o pagamento da fatura, o registro poderá ser marcado como `Pago` pelo fluxo oficial de baixa.
+Para uma nova compra com forma de pagamento `Crédito`, o status inicial é
+`Pendente`. A compra preserva `data_transacao` e pertence à competência da
+fatura em `mes` + `ano`. Após o pagamento da fatura, o fluxo oficial altera o
+status para `Pago` e grava a data efetiva em `data_liquidacao`.
+
+Um registro `Pago` sem `data_liquidacao` é permitido somente como legado
+histórico. Não se deve preencher esse campo usando `data_transacao`, `criado_em`
+ou a competência sem evidência da data efetiva. Consulte DEC-028.
 
 ---
 
@@ -289,8 +338,10 @@ Uma restrição única em `(recorrencia_id, competencia_ocorrencia)` prepara a
 materialização idempotente. Como os dois campos são nulos para transações
 manuais, a restrição não as agrupa como ocorrências recorrentes.
 
-Esta etapa ainda não implementa sincronização, scheduler ou interface de
-recorrências.
+O MVP materializa as ocorrências mensais elegíveis por meio de
+services/recurrence_service.py, delegando a escrita da transação ao
+transaction_service. A sincronização atual é acionada pela aplicação e
+materializa somente o mês corrente; não há scheduler externo nesta etapa.
 
 ---
 
@@ -322,6 +373,11 @@ Esta tabela é completamente independente das transações.
 ## Utilização
 
 A tabela é utilizada exclusivamente pelo módulo de Dívidas Informais.
+
+O Debt Service valida pessoa e descrição obrigatórias, valor finito e maior
+que zero, tipo restrito a Eu devo/Me devem e status normalizado para
+Pago/Pendente. A observação é opcional. Campos de sistema não podem ser
+alterados pelo payload de edição. Consulte DEC-033.
 
 ---
 

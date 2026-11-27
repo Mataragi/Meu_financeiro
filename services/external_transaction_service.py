@@ -10,8 +10,7 @@ from collections.abc import Mapping
 
 from services import transaction_service
 from utils.forma_pagamento import normalizar_forma_pagamento
-from utils.liquidacao import validar_nova_liquidacao
-from utils.status import normalizar_status_para_persistencia, STATUS_PENDENTE
+from utils.status import normalizar_status_para_persistencia
 from utils.tipo_transacao import normalizar_tipo
 
 
@@ -109,11 +108,6 @@ def _normalizar_payload(dados):
             data_liquidacao
         )
 
-    if forma_pagamento == "Crédito":
-        status = STATUS_PENDENTE
-
-    data_liquidacao = validar_nova_liquidacao(status, data_liquidacao)
-
     payload_normalizado = {
         **dados,
         "descricao": descricao,
@@ -131,7 +125,9 @@ def _normalizar_payload(dados):
         payload_normalizado["data_liquidacao"] = data_liquidacao
     else:
         payload_normalizado.pop("data_liquidacao", None)
-    return payload_normalizado
+    return transaction_service.normalizar_novo_lancamento(
+        payload_normalizado, recalcular_competencia_credito=True
+    )
 
 
 def _valor_comparavel(valor):

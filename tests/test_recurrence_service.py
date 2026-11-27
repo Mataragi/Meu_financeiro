@@ -78,6 +78,15 @@ def test_recorrencia_aceita_tipos_oficiais(recurrence_repository, tipo):
     assert criada["tipo"] == tipo
 
 
+def test_recorrencia_nao_aceita_receita_no_credito(recurrence_repository):
+    with pytest.raises(ValueError, match="Crédito.*Despesas"):
+        service.criar_recorrencia(
+            _dados_recorrencia(tipo="Receita", forma_pagamento="Crédito")
+        )
+
+    assert recurrence_repository.registros == []
+
+
 @pytest.mark.parametrize("descricao", ["", "   ", None])
 def test_recorrencia_rejeita_descricao_ausente(descricao):
     with pytest.raises(ValueError, match="Descrição"):

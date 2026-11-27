@@ -30,17 +30,23 @@ def render_mobile_debts():
                     st.error("Informe a pessoa.")
                 elif not descricao.strip():
                     st.error("Informe a descrição.")
+                elif valor <= 0:
+                    st.error("O valor da dívida deve ser maior que zero.")
                 else:
-                    inserir_divida_informal([{
-                        "pessoa": pessoa.strip(),
-                        "descricao": descricao.strip(),
-                        "valor": valor,
-                        "tipo": tipo,
-                        "status": status,
-                        "observacao": observacao.strip()
-                    }])
-                    st.success("Dívida informal registrada ✅")
-                    st.rerun()
+                    try:
+                        inserir_divida_informal([{
+                            "pessoa": pessoa.strip(),
+                            "descricao": descricao.strip(),
+                            "valor": valor,
+                            "tipo": tipo,
+                            "status": status,
+                            "observacao": observacao.strip()
+                        }])
+                    except ValueError as exc:
+                        st.error(f"Não foi possível registrar a dívida: {exc}")
+                    else:
+                        st.success("Dívida informal registrada ✅")
+                        st.rerun()
 
     df = carregar_dividas_informais()
 
@@ -119,19 +125,30 @@ def render_mobile_debts():
             )
 
             if st.button("💾 Salvar alteração", use_container_width=True):
-                atualizar_divida_informal(
-                    registro.get("id"),
-                    {
-                        "pessoa": nova_pessoa.strip(),
-                        "descricao": nova_descricao.strip(),
-                        "valor": novo_valor,
-                        "tipo": novo_tipo,
-                        "status": novo_status,
-                        "observacao": nova_observacao.strip()
-                    }
-                )
-                st.success("Dívida informal atualizada ✅")
-                st.rerun()
+                if not nova_pessoa.strip():
+                    st.error("Informe a pessoa.")
+                elif not nova_descricao.strip():
+                    st.error("Informe a descrição.")
+                elif novo_valor <= 0:
+                    st.error("O valor da dívida deve ser maior que zero.")
+                else:
+                    try:
+                        atualizar_divida_informal(
+                            registro.get("id"),
+                            {
+                                "pessoa": nova_pessoa.strip(),
+                                "descricao": nova_descricao.strip(),
+                                "valor": novo_valor,
+                                "tipo": novo_tipo,
+                                "status": novo_status,
+                                "observacao": nova_observacao.strip()
+                            }
+                        )
+                    except ValueError as exc:
+                        st.error(f"Não foi possível atualizar a dívida: {exc}")
+                    else:
+                        st.success("Dívida informal atualizada ✅")
+                        st.rerun()
 
     with st.expander("🗑️ Excluir dívida informal"):
         opcoes_excluir = {}

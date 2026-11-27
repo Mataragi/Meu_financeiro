@@ -73,9 +73,14 @@ simular ou duplicar despesas de cartão.
 
 ## Compatibilidade histórica
 
-Registros antigos pagos sem `data_liquidacao` usam o mês/ano de competência
-apenas como aproximação de caixa. Registros pendentes permanecem pendentes.
-Nenhum dado histórico é atualizado automaticamente.
+Registros antigos pagos sem `data_liquidacao` usam a competência apenas como
+aproximação de caixa para manter compatibilidade dos indicadores. No código
+atual, essa aproximação é representada tecnicamente pelo primeiro dia da
+competência. Ela não é uma data real de pagamento e não pode ser reutilizada
+pela Timeline, extratos ou exportações como fato histórico.
+
+Registros pendentes permanecem pendentes. Nenhum dado histórico é atualizado
+automaticamente. A recuperação de datas efetivas exige evidência confiável.
 
 ### Restauração e importação histórica
 
@@ -86,9 +91,13 @@ registro `Pago` sem `data_liquidacao` é preservado como legado, inclusive
 quando o CSV representa a ausência como uma célula vazia. A criação comum
 continua usando `inserir_dados()` e exige data efetiva para todo novo `Pago`.
 
-Na importação de extrato, a data existente no campo `Data` da origem é usada
-como `data_transacao` e `data_liquidacao`. Linhas sem data válida são
-descartadas; o sistema não fabrica datas de pagamento. O backup é gerado por
+Na importação de extrato bancário de conta, a data existente no campo
+`Data` pode representar tanto a data da operação quanto a data do movimento
+efetivo de caixa; nesse contexto, o parser utiliza a data da origem para
+`data_transacao` e `data_liquidacao`. Essa regra não deve ser aplicada
+automaticamente à importação de compras de fatura/cartão: uma compra no Crédito
+não é a liquidação da fatura. Linhas sem data válida são descartadas; o sistema
+não fabrica datas de pagamento. O backup é gerado por
 paginação do histórico, para não depender do limite de uma única resposta da
 Data API.
 

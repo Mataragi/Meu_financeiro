@@ -106,6 +106,71 @@ def normalizar_dados_transacao(dados):
     return normalizados
 
 
+def _validar_valor_transacao(valor):
+    if valor is None:
+        return
+    if isinstance(valor, bool):
+        raise ValueError("Valor da transação inválido.")
+    try:
+        numero = Decimal(str(valor))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError("Valor da transação inválido.") from exc
+    if not numero.is_finite() or numero < 0:
+        raise ValueError("Valor da transação deve ser finito e não negativo.")
+
+
+def normalizar_novo_lancamento(dados, *, recalcular_competencia_credito=False):
+    """Aplica as invariantes comuns a qualquer nova transação.
+
+    Compras no Crédito começam pendentes e, quando a data real da compra
+    está disponível, sua competência é derivada dela. A restauração de
+    backups históricos não usa esta função para preservar o legado.
+    """
+    normalizados = normalizar_dados_transacao(dados)
+
+    if "valor" in normalizados:
+        _validar_valor_transacao(normalizados["valor"])
+
+    if normalizados.get("forma_pagamento") == "Crédito":
+        if normalizados.get("tipo") != TIPO_DESPESA:
+            raise ValueError(
+                "A forma de pagamento Crédito só pode ser utilizada em Despesas."
+            )
+
+        if normalizados.get("data_liquidacao") is not None:
+            raise ValueError(
+                "Compras no Crédito devem permanecer pendentes até a baixa da fatura."
+            )
+
+        normalizados["status"] = STATUS_PENDENTE
+        data_transacao = normalizados.get("data_transacao")
+        if (
+            recalcular_competencia_credito
+            and data_transacao is not None
+            and {"mes", "ano"}.issubset(normalizados)
+        ):
+            mes, ano = calcular_competencia_credito(data_transacao)
+            normalizados["mes"] = mes
+            normalizados["ano"] = ano
+
+    if "status" in normalizados:
+        data_liquidacao = validar_nova_liquidacao(
+            normalizados["status"],
+            normalizados.get("data_liquidacao"),
+        )
+        if (
+            normalizados["status"] == STATUS_PAGO
+            and normalizados.get("valor") is None
+        ):
+            raise ValueError("Transações sem valor não podem ser criadas como pagas.")
+        if data_liquidacao is not None:
+            normalizados["data_liquidacao"] = data_liquidacao
+        else:
+            normalizados.pop("data_liquidacao", None)
+
+    return normalizados
+
+
 def normalizar_transacoes_dataframe(df):
     df = normalizar_tipos_dataframe(df)
     if "status" in df.columns:
@@ -130,21 +195,18 @@ def _invalidar_caches_transacoes():
     invalidar_cache(carregar_historico_completo)
 
 
-def inserir_dados(dados):
+def inserir_dados(dados, *, recalcular_competencia_credito=True):
     if dados:
+        # Normalize the full batch before the repository receives any write.
+        # Specialized flows may preserve a competence they already calculated
+        # (installments, cloning and duplication).
         dados_normalizados = [
-            normalizar_dados_transacao(dado) for dado in dados
+            normalizar_novo_lancamento(
+                dado,
+                recalcular_competencia_credito=recalcular_competencia_credito,
+            )
+            for dado in dados
         ]
-        for dado in dados_normalizados:
-            if "status" in dado:
-                data_liquidacao = validar_nova_liquidacao(
-                    dado["status"],
-                    dado.get("data_liquidacao"),
-                )
-                if data_liquidacao is not None:
-                    dado["data_liquidacao"] = data_liquidacao
-                else:
-                    dado.pop("data_liquidacao", None)
         database.inserir_dados(dados_normalizados)
         _invalidar_caches_transacoes()
 
@@ -161,10 +223,17 @@ def restaurar_backup_historico(dados):
         raise ValueError("O backup deve conter ao menos um registro.")
 
     restaurados = [_normalizar_registro_backup(registro) for registro in dados]
-    # A validação de toda a lista ocorre antes do único INSERT em lote. Assim,
-    # um erro estrutural nunca persiste uma parte do backup.
-    database.inserir_dados(restaurados)
+
+    # O Repository executa a verificação de tabela vazia, o lock e o INSERT
+    # em uma única transação PostgreSQL, protegendo também contra submissões
+    # concorrentes do mesmo ou de outro backup.
+    quantidade = database.restaurar_backup_transacoes(restaurados)
+    if quantidade != len(restaurados):
+        raise ValueError(
+            "A restauração não foi concluída integralmente pelo banco de dados."
+        )
     _invalidar_caches_transacoes()
+    return quantidade
 
 
 def _normalizar_registro_backup(registro):
@@ -185,6 +254,15 @@ def _normalizar_registro_backup(registro):
             dados_origem[campo] = None
 
     dados = normalizar_dados_transacao(dados_origem)
+    # IDs e timestamps de criação são gerados novamente pelo destino.
+    dados.pop("id", None)
+    dados.pop("criado_em", None)
+    # O arquivo exporta somente transações, não as regras de recorrência.
+    # Ocorrências restauradas passam a ser registros financeiros históricos
+    # independentes, sem FK para regras que não foram incluídas no backup.
+    dados.pop("recorrencia_id", None)
+    dados.pop("competencia_ocorrencia", None)
+
     if isinstance(dados["ano"], bool):
         raise ValueError("Ano do backup inválido.")
     try:
@@ -237,7 +315,9 @@ def inserir_ocorrencia_recorrencia(dados):
     if competencia_normalizada is None:
         raise ValueError("competencia_ocorrencia inválida.")
 
-    dados_normalizados = normalizar_dados_transacao(dados)
+    dados_normalizados = normalizar_novo_lancamento(
+        dados, recalcular_competencia_credito=True
+    )
     dados_normalizados["recorrencia_id"] = recorrencia_id
     dados_normalizados["competencia_ocorrencia"] = competencia_normalizada
 
@@ -295,11 +375,19 @@ def _normalizar_ids_liquidacao(ids):
     return ids_normalizados
 
 
-def _validar_registros_para_liquidacao(registros, ids):
+def _validar_registros_para_liquidacao(registros, ids, permitir_credito=False):
     encontrados = {registro.get("id") for registro in registros}
     ausentes = [id_registro for id_registro in ids if id_registro not in encontrados]
     if ausentes:
         raise ValueError("Transação não encontrada para liquidação.")
+
+    if not permitir_credito and any(
+        _forma_pagamento_para_duplicacao(registro) == "Crédito"
+        for registro in registros
+    ):
+        raise ValueError(
+            "Compras no Crédito devem ser liquidadas pelo pagamento da fatura."
+        )
 
     _validar_baixa_em_registros(registros)
     for registro in registros:
@@ -310,7 +398,9 @@ def _validar_registros_para_liquidacao(registros, ids):
             raise ValueError("A transação já foi liquidada.")
 
 
-def liquidar_transacoes(ids, data_liquidacao, dados_adicionais=None):
+def _liquidar_transacoes(
+    ids, data_liquidacao, dados_adicionais=None, *, permitir_credito=False
+):
     """Liquida pendências existentes sem alterar sua competência.
 
     Esta é a única porta de escrita para uma nova baixa. A atualização no
@@ -328,11 +418,14 @@ def liquidar_transacoes(ids, data_liquidacao, dados_adicionais=None):
         )
 
     registros = _carregar_transacoes_por_ids(ids_normalizados)
-    _validar_registros_para_liquidacao(registros, ids_normalizados)
+    _validar_registros_para_liquidacao(
+        registros, ids_normalizados, permitir_credito=permitir_credito
+    )
     atualizados = database.liquidar_transacoes(
         ids_normalizados,
         data_normalizada,
         adicionais,
+        permitir_credito=permitir_credito,
     )
     if len(atualizados) != len(ids_normalizados):
         raise ValueError(
@@ -340,6 +433,11 @@ def liquidar_transacoes(ids, data_liquidacao, dados_adicionais=None):
         )
     _invalidar_caches_transacoes()
     return atualizados
+
+
+def liquidar_transacoes(ids, data_liquidacao, dados_adicionais=None):
+    """Liquida transações comuns; compras no Crédito exigem o fluxo da fatura."""
+    return _liquidar_transacoes(ids, data_liquidacao, dados_adicionais)
 
 
 def liquidar_fatura_cartao(ids, data_liquidacao):
@@ -365,7 +463,9 @@ def liquidar_fatura_cartao(ids, data_liquidacao):
     competencias = {(registro.get("ano"), registro.get("mes")) for registro in registros}
     if len(competencias) != 1:
         raise ValueError("A fatura deve conter compras de uma única competência.")
-    return liquidar_transacoes(ids_normalizados, data_liquidacao)
+    return _liquidar_transacoes(
+        ids_normalizados, data_liquidacao, permitir_credito=True
+    )
 
 
 def _validar_exclusao(registros):
@@ -448,13 +548,16 @@ def duplicar_registro(registro, destino_mes, destino_ano):
     forma_pagamento = _forma_pagamento_para_duplicacao(registro)
     if forma_pagamento is not None:
         novo_registro["forma_pagamento"] = forma_pagamento
+
+    # A cópia é uma nova obrigação futura. A data da compra original não é
+    # evidência da data em que esta nova compra ocorrerá.
     valor_data_transacao = registro.get("data_transacao")
-    if not _data_transacao_ausente(valor_data_transacao):
+    if forma_pagamento != "Crédito" and not _data_transacao_ausente(valor_data_transacao):
         data_transacao = normalizar_data_transacao(valor_data_transacao)
         if data_transacao is not None:
             novo_registro["data_transacao"] = data_transacao
 
-    inserir_dados([novo_registro])
+    inserir_dados([novo_registro], recalcular_competencia_credito=False)
     return novo_registro
 
 
@@ -604,7 +707,9 @@ def inserir_parcelado(
         }
         if data_liquidacao_normalizada is not None:
             registro["data_liquidacao"] = data_liquidacao_normalizada
-        return inserir_dados([registro])
+        return inserir_dados(
+            [registro], recalcular_competencia_credito=False
+        )
 
     grupo = str(uuid4())
     registros = []
@@ -628,7 +733,9 @@ def inserir_parcelado(
             registro["data_liquidacao"] = data_liquidacao_normalizada
         registros.append(registro)
 
-    return inserir_dados(registros)
+    return inserir_dados(
+        registros, recalcular_competencia_credito=False
+    )
 
 
 def atualizar_registro(id_registro, dados):
@@ -642,9 +749,82 @@ def atualizar_registro(id_registro, dados):
         registros = _carregar_transacoes_por_ids([id_registro])
         atual = registros[0] if registros else {}
         dados_normalizados = normalizar_dados_transacao(dados)
+        status_atual = normalizar_status(atual.get("status"))
         status_final = dados_normalizados.get("status", atual.get("status"))
         valor_final = dados_normalizados.get("valor", atual.get("valor"))
         status_final = normalizar_status(status_final)
+        if "valor" in dados_normalizados:
+            _validar_valor_transacao(dados_normalizados["valor"])
+
+        forma_atual = _forma_pagamento_para_duplicacao(atual)
+        forma_final = (
+            dados_normalizados.get("forma_pagamento")
+            if "forma_pagamento" in dados_normalizados
+            else forma_atual
+        )
+        forma_alterada = (
+            "forma_pagamento" in dados_normalizados
+            and dados_normalizados.get("forma_pagamento") != forma_atual
+        )
+        data_transacao_alterada = False
+        if "data_transacao" in dados_normalizados:
+            try:
+                data_transacao_atual = normalizar_data_transacao(
+                    atual.get("data_transacao")
+                )
+            except ValueError:
+                data_transacao_atual = object()
+            data_transacao_alterada = (
+                dados_normalizados["data_transacao"] != data_transacao_atual
+            )
+
+        data_transacao_final = dados_normalizados.get(
+            "data_transacao", atual.get("data_transacao")
+        )
+        if forma_final == "Crédito":
+            tipo_final = dados_normalizados.get("tipo", atual.get("tipo"))
+            if tipo_final != TIPO_DESPESA:
+                raise ValueError(
+                    "A forma de pagamento Crédito só pode ser utilizada em Despesas."
+                )
+
+            recalcular_competencia = data_transacao_alterada or (
+                forma_alterada
+                and status_atual != STATUS_PAGO
+                and data_transacao_final is not None
+            )
+            if recalcular_competencia:
+                if data_transacao_final is None:
+                    raise ValueError(
+                        "Informe a data da compra para recalcular a competência do Crédito."
+                    )
+                mes_credito, ano_credito = calcular_competencia_credito(
+                    data_transacao_final
+                )
+                dados_normalizados["mes"] = mes_credito
+                dados_normalizados["ano"] = ano_credito
+
+        if (
+            forma_final == "Crédito"
+            and status_final == STATUS_PAGO
+            and status_atual != STATUS_PAGO
+        ):
+            raise ValueError(
+                "Compras no Crédito só podem ser liquidadas pelo pagamento da fatura."
+            )
+
+        if (
+            forma_final == "Crédito"
+            and status_atual == STATUS_PAGO
+            and "data_liquidacao" in dados_normalizados
+            and dados_normalizados["data_liquidacao"]
+            != atual.get("data_liquidacao")
+        ):
+            raise ValueError(
+                "A data de liquidação de uma compra no Crédito deve ser ajustada "
+                "pelo fluxo de pagamento da fatura."
+            )
+
         data_liquidacao_final = dados_normalizados.get(
             "data_liquidacao",
             atual.get("data_liquidacao"),
@@ -780,11 +960,14 @@ def clonar_mes(origem_mes, origem_ano, destino_mes, destino_ano):
             "categoria": registro.get("categoria", "Sem categoria"),
             "vencimento": registro.get("vencimento"),
         }
+        forma_pagamento = _forma_pagamento_para_duplicacao(registro)
         if registro.get("forma_pagamento") is not None:
             novo["forma_pagamento"] = registro.get("forma_pagamento")
-        if registro.get("data_transacao") is not None:
+        # A competência de destino é escolhida pelo usuário. A data da compra
+        # original não deve ser copiada para a nova obrigação de Crédito.
+        if forma_pagamento != "Crédito" and registro.get("data_transacao") is not None:
             novo["data_transacao"] = registro.get("data_transacao")
         novos.append(novo)
 
-    inserir_dados(novos)
+    inserir_dados(novos, recalcular_competencia_credito=False)
     return len(novos)

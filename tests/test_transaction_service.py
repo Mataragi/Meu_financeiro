@@ -14,16 +14,19 @@ from utils.status import STATUS_PAGO, STATUS_PENDENTE, normalizar_status
 def transaction_service(monkeypatch):
     repository = types.SimpleNamespace(
         inseridos=[],
+        restauracoes=[],
         atualizacoes=[],
         baixas=[],
         status_multiplos=[],
         liquidacoes=[],
+        credito_permitido=[],
         cache_invalidations=[],
         exclusoes=[],
         transacoes=[
             {
                 "id": 42,
                 "valor": 100.0,
+                "tipo": "Despesa",
                 "status": STATUS_PENDENTE,
                 "mes": "SETEMBRO",
                 "ano": 2026,
@@ -35,6 +38,10 @@ def transaction_service(monkeypatch):
         ],
     )
     repository.inserir_dados = lambda dados: repository.inseridos.append(dados)
+    repository.inserir_transacao_recorrencia = lambda dados: (
+        repository.inseridos.append([dados])
+        or types.SimpleNamespace(data=[dados])
+    )
     repository.atualizar_registro = lambda registro_id, dados: repository.atualizacoes.append(
         (registro_id, dados)
     )
@@ -44,7 +51,9 @@ def transaction_service(monkeypatch):
     repository.atualizar_status_multiplos = lambda ids, status: repository.status_multiplos.append(
         (ids, status)
     )
-    def liquidar_transacoes(ids, data_liquidacao, dados_adicionais=None):
+    def liquidar_transacoes(
+        ids, data_liquidacao, dados_adicionais=None, *, permitir_credito=False
+    ):
         atualizados = []
         for registro in repository.transacoes:
             if (
@@ -59,6 +68,7 @@ def transaction_service(monkeypatch):
                 })
                 atualizados.append(dict(registro))
         repository.liquidacoes.append((list(ids), data_liquidacao, dados_adicionais))
+        repository.credito_permitido.append(permitir_credito)
         return atualizados
     repository.liquidar_transacoes = liquidar_transacoes
     repository.excluir_registro = lambda registro_id: repository.exclusoes.append(
@@ -83,6 +93,10 @@ def transaction_service(monkeypatch):
     ]
     repository.carregar_transacoes_por_grupo_parcelamento = lambda grupo_id: []
     repository.carregar_dados = lambda mes, ano=None: pd.DataFrame(repository.transacoes)
+    repository.carregar_historico_completo = lambda: pd.DataFrame()
+    repository.restaurar_backup_transacoes = lambda dados: (
+        repository.restauracoes.append(dados) or len(dados)
+    )
 
     cache = types.ModuleType("services.cache")
     cache.cache_data = lambda **_kwargs: lambda func: func
@@ -146,6 +160,110 @@ def test_competencia_rejeita_mes_invalido(transaction_service):
         service.calcular_mes_ano_parcela("MES_INVALIDO", 2026, 1)
 
 
+@pytest.mark.parametrize("valor", [-1, float("nan"), float("inf"), True])
+def test_novo_lancamento_rejeita_valor_negativo_ou_nao_finito(
+    transaction_service, valor
+):
+    service, repository = transaction_service
+
+    with pytest.raises(ValueError, match="Valor da transação"):
+        service.inserir_dados([{
+            "ano": 2026, "mes": "SETEMBRO", "descricao": "Valor inválido",
+            "valor": valor, "tipo": "Despesa", "status": STATUS_PENDENTE,
+        }])
+
+    assert repository.inseridos == []
+
+
+def test_edicao_rejeita_valor_negativo_sem_persistir(transaction_service):
+    service, repository = transaction_service
+
+    with pytest.raises(ValueError, match="não negativo"):
+        service.atualizar_registro(42, {"valor": -10})
+
+    assert repository.atualizacoes == []
+
+
+def test_novo_lancamento_credito_sempre_pendente_e_recalcula_competencia(
+    transaction_service,
+):
+    service, repository = transaction_service
+
+    service.inserir_dados([{
+        "ano": 2026,
+        "mes": "SETEMBRO",
+        "descricao": "Compra no cartão",
+        "valor": 125.50,
+        "tipo": "Despesa",
+        "status": STATUS_PAGO,
+        "categoria": "Mercado",
+        "forma_pagamento": "Crédito",
+        "data_transacao": "2026-09-05",
+    }])
+
+    registro = repository.inseridos[0][0]
+    assert registro["status"] == STATUS_PENDENTE
+    assert registro["mes"] == "OUTUBRO"
+    assert registro["ano"] == 2026
+    assert "data_liquidacao" not in registro
+
+
+def test_novo_lancamento_nao_aceita_receita_no_credito(transaction_service):
+    service, repository = transaction_service
+
+    with pytest.raises(ValueError, match="Crédito.*Despesas"):
+        service.inserir_dados([{
+            "ano": 2026, "mes": "SETEMBRO", "descricao": "Receita no cartão",
+            "valor": 125.50, "tipo": "Receita", "status": STATUS_PENDENTE,
+            "categoria": "Outros", "forma_pagamento": "Crédito",
+            "data_transacao": "2026-09-05",
+        }])
+
+    assert repository.inseridos == []
+
+
+def test_novo_lancamento_credito_rejeita_data_de_liquidacao(
+    transaction_service,
+):
+    service, repository = transaction_service
+
+    with pytest.raises(ValueError, match="Crédito.*pendentes|Crédito.*baixa da fatura"):
+        service.inserir_dados([{
+            "ano": 2026, "mes": "SETEMBRO", "descricao": "Compra no cartão",
+            "valor": 125.50, "tipo": "Despesa", "status": STATUS_PAGO,
+            "forma_pagamento": "Crédito", "data_transacao": "2026-09-05",
+            "data_liquidacao": "2026-10-15",
+        }])
+
+    assert repository.inseridos == []
+
+
+def test_ocorrencia_recorrente_credito_aplica_invariante_central(
+    transaction_service,
+):
+    service, repository = transaction_service
+
+    service.inserir_ocorrencia_recorrencia({
+        "recorrencia_id": 12,
+        "competencia_ocorrencia": "2026-09-05",
+        "ano": 2026,
+        "mes": "SETEMBRO",
+        "descricao": "Assinatura no cartão",
+        "valor": 45.90,
+        "tipo": "Despesa",
+        "status": STATUS_PAGO,
+        "categoria": "Assinaturas",
+        "forma_pagamento": "Crédito",
+        "data_transacao": "2026-09-05",
+    })
+
+    registro = repository.inseridos[0][0]
+    assert registro["status"] == STATUS_PENDENTE
+    assert registro["mes"] == "OUTUBRO"
+    assert registro["ano"] == 2026
+    assert registro["recorrencia_id"] == 12
+
+
 def test_normalizacao_rejeita_pendente_com_data_de_liquidacao(transaction_service):
     service, _ = transaction_service
 
@@ -190,6 +308,26 @@ def test_duplicar_registro_cria_copia_pendente(transaction_service):
         "data_transacao": "2026-09-10",
     }
     assert repository.inseridos == [[novo]]
+
+
+def test_duplicar_compra_credito_nao_copia_data_da_compra_original(
+    transaction_service,
+):
+    service, repository = transaction_service
+    registro = {
+        "ano": 2026, "mes": "OUTUBRO", "descricao": "Compra no cartão",
+        "valor": 150.0, "tipo": "Despesa", "status": STATUS_PAGO,
+        "categoria": "Mercado", "forma_pagamento": "Crédito",
+        "data_transacao": "2026-10-05",
+    }
+
+    novo = service.duplicar_registro(registro, "DEZEMBRO", 2026)
+
+    assert novo["mes"] == "DEZEMBRO"
+    assert novo["ano"] == 2026
+    assert novo["status"] == STATUS_PENDENTE
+    assert "data_transacao" not in novo
+    assert "data_transacao" not in repository.inseridos[0][0]
 
 
 def test_duplicar_registro_preserva_vencimento_ausente(transaction_service):
@@ -510,12 +648,16 @@ def test_persistencia_recebe_status_padronizado(transaction_service):
 
     service.inserir_dados([{
         "descricao": "Teste",
+        "valor": 10.0,
+        "tipo": "Despesa",
         "status": "pago",
         "data_liquidacao": "2026-09-10",
     }])
 
     assert repository.inseridos == [[{
         "descricao": "Teste",
+        "valor": 10.0,
+        "tipo": "Despesa",
         "status": STATUS_PAGO,
         "data_liquidacao": "2026-09-10",
     }]]
@@ -641,6 +783,112 @@ def test_baixa_duplicada_e_rejeitada_sem_nova_escrita(transaction_service):
     assert len(repository.liquidacoes) == 1
 
 
+def test_edicao_da_data_da_compra_recalcula_competencia_do_credito(
+    transaction_service,
+):
+    service, repository = transaction_service
+    repository.transacoes = [{
+        "id": 42, "valor": 100.0, "tipo": "Despesa", "status": STATUS_PENDENTE,
+        "mes": "OUTUBRO", "ano": 2026, "forma_pagamento": "Crédito",
+        "data_transacao": "2026-10-04", "data_liquidacao": None,
+        "recorrencia_id": None,
+    }]
+
+    service.atualizar_registro(42, {"data_transacao": "2026-10-05"})
+
+    dados = repository.atualizacoes[0][1]
+    assert dados["data_transacao"] == "2026-10-05"
+    assert dados["mes"] == "NOVEMBRO"
+    assert dados["ano"] == 2026
+
+
+def test_edicao_de_credito_sem_data_de_compra_nao_recalcula_competencia(
+    transaction_service,
+):
+    service, repository = transaction_service
+    repository.transacoes = [{
+        "id": 42, "valor": 100.0, "tipo": "Despesa", "status": STATUS_PENDENTE,
+        "mes": "OUTUBRO", "ano": 2026, "forma_pagamento": "Crédito",
+        "data_transacao": "2026-10-05", "data_liquidacao": None,
+        "recorrencia_id": None,
+    }]
+
+    with pytest.raises(ValueError, match="data da compra"):
+        service.atualizar_registro(42, {"data_transacao": None})
+
+    assert repository.atualizacoes == []
+
+
+def test_edicao_nao_converte_compra_credito_pendente_em_receita(
+    transaction_service,
+):
+    service, repository = transaction_service
+    repository.transacoes = [{
+        "id": 42, "valor": 100.0, "status": STATUS_PENDENTE,
+        "mes": "NOVEMBRO", "ano": 2026, "tipo": "Despesa",
+        "forma_pagamento": "Crédito", "data_transacao": "2026-10-05",
+        "data_liquidacao": None, "recorrencia_id": None,
+    }]
+
+    with pytest.raises(ValueError, match="Crédito.*Despesas"):
+        service.atualizar_registro(42, {"tipo": "Receita"})
+
+    assert repository.atualizacoes == []
+
+
+def test_correcao_da_forma_em_registro_pago_preserva_competencia(transaction_service):
+    service, repository = transaction_service
+    repository.transacoes = [{
+        "id": 42, "valor": 100.0, "tipo": "Despesa", "status": STATUS_PAGO,
+        "mes": "NOVEMBRO", "ano": 2026, "forma_pagamento": "PIX",
+        "data_transacao": "2026-10-05", "data_liquidacao": "2026-11-20",
+        "recorrencia_id": None,
+    }]
+
+    service.atualizar_registro(42, {"forma_pagamento": "Crédito"})
+
+    dados = repository.atualizacoes[0][1]
+    assert dados["forma_pagamento"] == "Crédito"
+    assert "mes" not in dados
+    assert "ano" not in dados
+    assert repository.transacoes[0]["data_liquidacao"] == "2026-11-20"
+
+
+def test_edicao_generica_nao_altera_data_de_liquidacao_do_credito_pago(
+    transaction_service,
+):
+    service, repository = transaction_service
+    repository.transacoes = [{
+        "id": 42, "valor": 100.0, "tipo": "Despesa", "status": STATUS_PAGO,
+        "mes": "NOVEMBRO", "ano": 2026, "forma_pagamento": "Crédito",
+        "data_transacao": "2026-10-05", "data_liquidacao": "2026-11-20",
+        "recorrencia_id": None,
+    }]
+
+    with pytest.raises(ValueError, match="fluxo de pagamento da fatura"):
+        service.atualizar_registro(42, {"data_liquidacao": "2026-11-21"})
+
+    assert repository.atualizacoes == []
+
+
+def test_edicao_nao_liquida_credito_fora_do_fluxo_de_fatura(transaction_service):
+    service, repository = transaction_service
+    repository.transacoes = [{
+        "id": 42, "valor": 100.0, "tipo": "Despesa", "status": STATUS_PENDENTE,
+        "mes": "NOVEMBRO", "ano": 2026, "forma_pagamento": "Crédito",
+        "data_transacao": "2026-10-05", "data_liquidacao": None,
+        "recorrencia_id": None,
+    }]
+
+    with pytest.raises(ValueError, match="pagamento da fatura"):
+        service.atualizar_registro(42, {
+            "status": STATUS_PAGO, "data_liquidacao": "2026-11-20"
+        })
+
+    assert repository.atualizacoes == []
+    assert repository.liquidacoes == []
+
+
 def test_edicao_de_status_para_pago_delega_para_liquidacao_centralizada(
     transaction_service,
 ):
@@ -704,6 +952,7 @@ def test_pagamento_de_fatura_liquida_compras_sem_criar_outra_despesa(
         ("NOVEMBRO", 2026),
     ]
     assert all(item["status"] == STATUS_PAGO for item in repository.transacoes)
+    assert repository.credito_permitido == [True]
     assert {item["data_liquidacao"] for item in repository.transacoes} == {
         "2026-11-15"
     }
@@ -711,6 +960,20 @@ def test_pagamento_de_fatura_liquida_compras_sem_criar_outra_despesa(
         "fatura-2026-11",
         "fatura-2026-11",
     ]
+
+
+def test_baixa_generica_rejeita_compra_de_credito(transaction_service):
+    service, repository = transaction_service
+    repository.transacoes = [{
+        "id": 10, "valor": 90.0, "status": STATUS_PENDENTE,
+        "mes": "NOVEMBRO", "ano": 2026, "tipo": "Despesa",
+        "forma_pagamento": "Crédito", "data_liquidacao": None,
+    }]
+
+    with pytest.raises(ValueError, match="pagamento da fatura"):
+        service.dar_baixa_multiplos([10], "2026-11-15")
+
+    assert repository.liquidacoes == []
 
 
 def test_pagamento_de_fatura_rejeita_item_que_nao_e_cartao(transaction_service):
@@ -759,6 +1022,58 @@ def test_criacao_direta_de_pago_sem_data_e_rejeitada(transaction_service):
     assert repository.inseridos == []
 
 
+def test_restauracao_preserva_compra_credito_paga_do_historico(transaction_service):
+    service, repository = transaction_service
+
+    service.restaurar_backup_historico([{
+        "ano": 2025, "mes": "OUTUBRO", "descricao": "Compra antiga no cartão",
+        "valor": 50, "tipo": "Despesa", "status": STATUS_PAGO,
+        "forma_pagamento": "Crédito", "data_transacao": "2025-10-02",
+        "data_liquidacao": "2025-11-12",
+    }])
+
+    registro = repository.restauracoes[0][0]
+    assert registro["status"] == STATUS_PAGO
+    assert registro["mes"] == "OUTUBRO"
+    assert registro["data_liquidacao"] == "2025-11-12"
+
+
+def test_restauracao_rejeita_base_com_transacoes_sem_escrever(transaction_service):
+    service, repository = transaction_service
+    def restaurar_em_base_ocupada(_dados):
+        raise ValueError(
+            "A restauração exige a tabela de transações vazia. "
+            "O backup não é mesclado nem substitui dados existentes."
+        )
+
+    repository.restaurar_backup_transacoes = restaurar_em_base_ocupada
+
+    with pytest.raises(ValueError, match="tabela de transações vazia"):
+        service.restaurar_backup_historico([{
+            "ano": 2025, "mes": "OUTUBRO", "descricao": "Compra do backup",
+            "valor": 50, "tipo": "Despesa", "status": STATUS_PAGO,
+        }])
+
+    assert repository.restauracoes == []
+
+
+def test_restauracao_desvincula_ocorrencia_recorrente_sem_regra_no_backup(
+    transaction_service,
+):
+    service, repository = transaction_service
+
+    service.restaurar_backup_historico([{
+        "ano": 2025, "mes": "OUTUBRO", "descricao": "Internet antiga",
+        "valor": 50, "tipo": "Despesa", "status": STATUS_PAGO,
+        "recorrencia_id": 123, "competencia_ocorrencia": "2025-10-01",
+    }])
+
+    registro = repository.restauracoes[0][0]
+    assert "recorrencia_id" not in registro
+    assert "competencia_ocorrencia" not in registro
+    assert registro["status"] == STATUS_PAGO
+
+
 def test_restauracao_controlada_preserva_pago_legado_sem_data(transaction_service):
     service, repository = transaction_service
     service.restaurar_backup_historico([{
@@ -766,7 +1081,7 @@ def test_restauracao_controlada_preserva_pago_legado_sem_data(transaction_servic
         "valor": 50, "tipo": "Despesa", "status": STATUS_PAGO,
     }])
 
-    assert repository.inseridos == [[{
+    assert repository.restauracoes == [[{
         "ano": 2025, "mes": "OUTUBRO", "descricao": "Compra antiga",
         "valor": 50, "tipo": "Despesa", "status": STATUS_PAGO,
     }]]
@@ -780,7 +1095,7 @@ def test_restauracao_csv_preserva_nan_de_data_como_ausencia_legada(transaction_s
         "data_liquidacao": float("nan"), "data_transacao": float("nan"),
     }])
 
-    restaurado = repository.inseridos[0][0]
+    restaurado = repository.restauracoes[0][0]
     assert restaurado["status"] == STATUS_PAGO
     assert "data_liquidacao" not in restaurado
 
@@ -795,7 +1110,7 @@ def test_restauracao_valida_todo_lote_antes_de_inserir(transaction_service):
              "tipo": "Despesa", "status": STATUS_PENDENTE},
         ])
 
-    assert repository.inseridos == []
+    assert repository.restauracoes == []
 
 
 def test_baixa_rejeita_transacao_sem_valor(transaction_service):

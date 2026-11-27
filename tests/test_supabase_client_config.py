@@ -73,3 +73,22 @@ def test_production_rejeita_chave_anon_por_nome(monkeypatch):
 
     with pytest.raises(RuntimeError, match="SUPABASE_SERVICE_ROLE_KEY"):
         supabase_client._configuracao_supabase()
+
+
+def test_ambiente_demo_rejeita_url_igual_a_producao(monkeypatch):
+    monkeypatch.setenv("FINANCEIRO_PRO_ENV", "demo")
+    monkeypatch.setattr(
+        supabase_client.st,
+        "secrets",
+        {
+            "SUPABASE_URL": "https://prod.example",
+            "SUPABASE_SERVICE_ROLE_KEY": "prod-key",
+            "demo": {
+                "SUPABASE_URL": "https://PROD.example/",
+                "SUPABASE_SERVICE_ROLE_KEY": "demo-key",
+            },
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="mesmo projeto Supabase"):
+        supabase_client._configuracao_supabase()

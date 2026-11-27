@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** Setembro de 2026
+**Última atualização:** 27 de novembro de 2026
 
 ---
 
@@ -77,24 +77,30 @@ São a principal fonte de dados utilizada pelos demais módulos.
 
 Permite registrar:
 
-- Entradas
-- Saídas
+- Receitas
+- Despesas
+
+Os rótulos históricos Entrada/Saída podem aparecer em dados antigos, mas a
+nomenclatura oficial do domínio é Receita/Despesa (DEC-024).
 
 Campos funcionais atuais:
 
 - descrição
 - valor
+- tipo
 - categoria
-- status
-- vencimento
-- mês
-- ano
-
-Evolução definida para novos lançamentos:
-
 - forma de pagamento
+- status
+- data da operação (`data_transacao`)
+- data efetiva de liquidação (`data_liquidacao`), quando paga
+- vencimento
+- competência (`mes` + `ano`)
+- instante de cadastro (`criado_em`)
 
-A categoria representa o que foi gasto ou recebido. A forma de pagamento representa como a movimentação foi paga ou recebida.
+A categoria representa o que foi gasto ou recebido. A forma de pagamento
+representa como a movimentação foi paga ou recebida. Data da operação,
+competência, vencimento, cadastro e liquidação são conceitos independentes;
+consulte DEC-028 em `docs/06_DECISIONS.md`.
 
 Formas de pagamento previstas:
 
@@ -104,7 +110,18 @@ Formas de pagamento previstas:
 - Dinheiro
 - Outro
 
-O histórico existente não sofrerá migração destrutiva. A migração dos registros antigos será tratada posteriormente.
+Padrões atuais do cadastro Mobile:
+- Crédito inicia como Pendente e o status fica bloqueado nesse fluxo de criação.
+- PIX e Débito iniciam selecionados como Pago, mas podem ser alterados para Pendente.
+- Dinheiro e Outro iniciam selecionados como Pendente, mas podem ser alterados para Pago.
+- Ao registrar qualquer nova transação como Pago, a interface solicita a data
+  efetiva de liquidação.
+
+Esses padrões de interface não substituem a validação do domínio. A invariável
+de Crédito deve ser centralizada no Transaction Service para cobrir todas as
+portas de criação, conforme o risco RISCO-03 da auditoria.
+
+O histórico existente não sofrerá migração destrutiva.
 
 ---
 
@@ -120,6 +137,15 @@ Permite visualizar transações utilizando filtros por:
 
 A interface Mobile apresenta os lançamentos em registros expansíveis, priorizando a visualização e mantendo as ações individuais ocultas até a interação do usuário.
 
+A Timeline unificada possui os filtros `Todos`, `Pendentes` e `Pagos`. Pagos com
+`data_liquidacao` aparecem no mês da liquidação; pendentes pertencem à competência
+e são ordenados por `criado_em`. Pagos legados sem data de liquidação permanecem
+visíveis pela competência em grupo próprio, sem receber data cronológica fictícia.
+O contrato completo está na DEC-028.
+
+O gráfico de despesas por categoria é uma análise por competência (`mes` + `ano`)
+e pode apresentar um conjunto diferente dos cartões cronológicos da Timeline.
+
 A visualização principal utiliza registros compactos. Uma visualização em tabela permanece disponível como alternativa para conferência e análise de vários lançamentos.
 
 ---
@@ -131,13 +157,16 @@ A visualização principal utiliza registros compactos. Uma visualização em ta
 - descrição
 - valor
 - categoria
-- status
+- forma de pagamento
 - vencimento
-- forma de pagamento, quando disponível no registro
+- data da operação (`data_transacao`), inclusive quando estava ausente
 
-A edição mantém o mesmo registro.
-
-Não cria uma nova transação.
+A edição mantém o mesmo registro e não cria uma nova transação. Corrigir
+somente a forma de pagamento de um registro já pago não muda status, competência
+ou data de liquidação. Porém, quando a data da compra de uma transação no Crédito
+é alterada, a competência da fatura é recalculada pela DEC-019; a interface
+apresenta a nova competência antes de salvar. A data efetiva de liquidação é um
+fato separado e não deve ser substituída pela data da compra.
 
 No Mobile, a edição é acessada dentro do menu contextual do próprio registro.
 
@@ -167,15 +196,15 @@ A duplicação não reaproveita o identificador do registro original nem o grupo
 
 ---
 
-### Baixa
+### Baixa e liquidação
 
-Permite alterar o status de uma transação para:
-
-Pago
-
-Essa funcionalidade é utilizada para confirmar pagamentos realizados.
+Permite liquidar uma transação pendente após confirmar a data efetiva em que
+o dinheiro entrou ou saiu. O fluxo oficial grava `status = Pago` e
+`data_liquidacao`.
 
 A baixa em lote permanece disponível separadamente das ações individuais.
+Compras de Crédito são liquidadas pela ação de pagamento da fatura, que atualiza
+os lançamentos existentes e não cria uma segunda despesa.
 
 ---
 
@@ -191,27 +220,46 @@ Ele não interpreta comprovantes e não define sozinho regras de competência fi
 
 ### Compras no Crédito
 
-Compras feitas no Crédito possuem comportamento financeiro diferente de pagamentos imediatos.
+Compras feitas no Crédito possuem comportamento financeiro diferente de
+pagamentos imediatos. A compra é registrada com sua data real em
+`data_transacao`, mas pertence à competência da fatura em `mes` + `ano`.
 
-Em pagamentos imediatos, como PIX, Débito e Dinheiro, o ciclo financeiro acompanha a data da movimentação segundo a regra de fechamento do Financeiro Pro.
-
-No Crédito, a compra ocorre antes da saída efetiva do dinheiro. O lançamento financeiro pertence ao ciclo em que a fatura será paga, enquanto a data da compra deverá ser preservada separadamente quando a modelagem definitiva for implementada.
+A regra de fechamento vigente determina:
+- compra do dia 1 ao 4: fatura do próprio mês;
+- compra do dia 5 em diante: fatura do mês seguinte.
 
 Exemplo:
 
 ```text
-Compra de combustível
-R$ 154,66
-Forma de pagamento: Crédito
+Compra: 15/10/2026
+Fatura: NOVEMBRO/2026
+Forma: Crédito
+Status inicial: Pendente
+data_transacao: 15/10/2026
+mes + ano: NOVEMBRO/2026
 
-Compra: setembro
-Fatura: outubro
-Vencimento: dia 5
-
-→ ciclo financeiro de outubro
+Pagamento efetivo da fatura: 10/11/2026
+Status: Pago
+data_liquidacao: 10/11/2026
 ```
 
-A automação deverá pedir complemento quando não houver informação suficiente para determinar o ciclo da fatura.
+A compra pertence à competência de novembro, mas a saída de caixa somente
+acontece quando a fatura é paga. A baixa da fatura atualiza os lançamentos
+existentes; não cria uma despesa consolidada adicional.
+
+A invariável é aplicada pelo Transaction Service, não apenas pela interface:
+novas compras no Crédito permanecem pendentes e não recebem data de liquidação
+no cadastro. A baixa genérica também rejeita compras no Crédito; somente a ação
+de pagamento da fatura pode liquidá-las.
+
+Quando a data real da compra é corrigida, a competência é recalculada pela
+DEC-019. A interface mostra a competência resultante antes de salvar. Corrigir
+somente a forma de pagamento de um registro já pago não reabre a obrigação e
+não altera sua competência nem sua data de liquidação, conforme a DEC-028.
+
+Duplicações e clonagens criam uma nova obrigação na competência de destino;
+por isso, a data da compra original não é copiada para uma nova obrigação no
+Crédito. A data real será informada quando a nova compra acontecer.
 
 ---
 
@@ -219,7 +267,7 @@ A automação deverá pedir complemento quando não houver informação suficien
 
 - Banco de Dados
 - Dashboard
-- Timeline (futura)
+- Timeline (implementada)
 - Parcelamentos
 - Importação
 
@@ -227,11 +275,17 @@ A automação deverá pedir complemento quando não houver informação suficien
 
 ## Limitações Atuais
 
-As transações representam apenas fluxo financeiro.
+As transações representam apenas fluxo financeiro e não representam patrimônio.
 
-Não representam patrimônio.
+Pagamentos legados com status Pago e sem `data_liquidacao` não permitem
+reconstruir o dia efetivo do pagamento apenas com `data_transacao`,
+`criado_em` ou competência. Eles permanecem visíveis em grupo próprio da
+Timeline e exigem recuperação por evidência confiável. Não há preenchimento
+automático de datas históricas.
 
-A modelagem definitiva da data da movimentação, do fechamento completo do ciclo e do transporte de saldo ainda será evoluída antes de automatizações dependentes dessas regras.
+O modelo atual também não suporta pagamentos parciais: cada transação possui
+um único valor, status e data de liquidação. A evolução exigirá entidade de
+liquidações parciais antes de oferecer esse comportamento.
 
 ---
 
@@ -345,7 +399,7 @@ transacoes
 
 ## Status
 
-🟢 Estável
+⚠️ Parser legado endurecido; interface de importação indisponível na aplicação Mobile atual.
 
 ---
 
@@ -357,11 +411,15 @@ Reduzir o trabalho manual de cadastro de movimentações.
 
 ## Funcionamento
 
-O usuário envia um arquivo CSV.
+O parser legado recebe um DataFrame/CSV e converte linhas bancárias válidas
+em propostas de transação. A interface antiga está em components/sidebar.py,
+mas não é chamada pelo entrypoint atual (app.py inicializa somente
+render_mobile).
 
-O sistema interpreta o conteúdo.
-
-As movimentações são convertidas em transações.
+O parser foi endurecido para localizar colunas pelo nome e aceitar colunas em
+ordem diferente. O fluxo ainda não apresenta prévia nem relatório das linhas
+descartadas e não possui deduplicação persistente; portanto, não deve ser
+reativado na interface antes dessas proteções.
 
 ---
 
@@ -377,7 +435,11 @@ As movimentações são convertidas em transações.
 
 ## Limitações
 
-Atualmente depende do layout esperado pelo parser.
+O parser aceita apenas layouts com colunas de data, descrição/histórico,
+entrada/crédito e saída/débito reconhecíveis. Linhas inválidas ou ambíguas são
+ignoradas sem relatório visível. O fluxo é voltado a extratos de movimentação
+bancária; não existe importador de faturas ou compras de cartão de crédito.
+A interface de importação não está montada na aplicação Mobile atual.
 
 ---
 
@@ -391,7 +453,7 @@ Criar um sistema inteligente capaz de reconhecer diferentes layouts bancários.
 
 ## Status
 
-🟢 Estável
+🟡 Exportação de transações disponível; restauração restrita a base vazia.
 
 ---
 
@@ -427,9 +489,18 @@ Importação
 
 ---
 
+## Escopo e limites
+
+O CSV contém somente registros da tabela transacoes. Não inclui dívidas
+informais, regras de recorrência nem configuração do saldo inicial.
+
+A restauração exige a tabela transacoes vazia; não mescla nem sobrescreve
+registros. Ocorrências recorrentes são restauradas como transações históricas
+independentes, sem vínculo com a regra original. Consulte DEC-030.
+
 ## Objetivo Estratégico
 
-Evitar perda de dados.
+Evitar perda de dados sem criar duplicidades ou vínculos inválidos.
 
 ---
 
@@ -457,7 +528,13 @@ Exclusão
 
 Essas movimentações não fazem parte do fluxo financeiro principal.
 
-São armazenadas em domínio separado.
+São armazenadas em domínio separado e não alteram receitas, despesas, saldo
+disponível ou projeção.
+
+Pessoa e descrição são obrigatórias; o valor deve ser finito e maior que zero.
+O tipo aceita Eu devo ou Me devem, o status é normalizado para Pago/Pendente
+e a observação é opcional. O Service também bloqueia a alteração de campos de
+sistema e valida o lote inteiro antes de persistir. Consulte DEC-033.
 
 ---
 
@@ -538,11 +615,18 @@ As funcionalidades abaixo fazem parte do roadmap do produto.
 
 Status
 
-🟡 Planejada
+🟢 Implementada
 
 Objetivo
 
-Apresentar o histórico financeiro em formato cronológico.
+Apresentar pagos e pendentes em uma única sequência cronológica, com filtros
+de status e período. A posição dos pagamentos usa a data efetiva de liquidação;
+a posição dos pendentes usa a data de cadastro dentro da competência. Pagos
+legados sem data de liquidação permanecem visíveis em grupo separado pela
+competência, sem data inventada.
+
+O gráfico de despesas permanece uma análise por competência, não um extrato
+de caixa. Consulte DEC-028 e SPRINT_04_TIMELINE.md.
 
 ---
 
@@ -550,11 +634,18 @@ Apresentar o histórico financeiro em formato cronológico.
 
 Status
 
-🟡 Planejada
+🟢 MVP implementado
 
 Objetivo
 
-Automatizar lançamentos recorrentes.
+Cadastrar e administrar regras mensais de recorrência, com estados Ativa,
+Pausada e Cancelada, e materializar ocorrências de forma idempotente na
+competência correspondente. As ocorrências concretas continuam sendo
+transações independentes na tabela `transacoes`.
+
+Limites atuais: periodicidade mensal; não representa parcelamento; alterações
+na regra não devem reescrever automaticamente ocorrências já materializadas.
+Consulte a DEC-025 e a documentação técnica da Sprint de Recorrências.
 
 ---
 

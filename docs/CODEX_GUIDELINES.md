@@ -59,7 +59,11 @@ Antes de escrever qualquer código o Codex deverá:
 4. Informar efeitos colaterais esperados.
 5. Confirmar que a tarefa pertence ao Item atual da Sprint.
 
-Caso exista conflito arquitetural, interromper a implementação e solicitar decisão antes de prosseguir.
+Caso exista conflito arquitetural ou documental, interromper a implementação.
+Identificar os trechos em conflito, consultar primeiro as decisões vigentes em
+`docs/06_DECISIONS.md` e registrar/confirmar uma decisão antes de prosseguir.
+Sprints, Roadmap e Changelog são registros auxiliares e não podem redefinir
+regras financeiras por conta própria.
 
 ---
 

@@ -57,6 +57,7 @@ Financeiro Pro
 ├── components/
 │
 ├── services/
+│   ├── timeline_service.py
 │
 ├── utils/
 │
@@ -116,10 +117,47 @@ Representa a camada de negócio.
 - atualizações
 - exclusões
 - parcelamentos
-- regras financeiras
+- invariantes de criação, edição e liquidação de transações
+- regras financeiras e preparação de dados da Timeline
 - integração com Supabase
 
+services/transaction_service.py é a fronteira comum para normalizar novas
+transações, validar status e liquidação e proteger as regras de Crédito.
+Exceções históricas, como restauração de backup, devem permanecer em fluxos
+explícitos e separados.
+
 Toda regra importante deve nascer aqui.
+
+---
+
+## Transações, liquidação e regras de Crédito
+
+services/transaction_service.py normaliza novas transações e controla os
+fluxos de criação, edição, parcelamento e liquidação. A RPC PostgreSQL também
+valida o modo de baixa: Crédito só pode ser liquidado pela ação especializada
+de pagamento da fatura. A migração correspondente deve ser aplicada antes do
+deploy do cliente que envia o novo parâmetro.
+
+A restauração de backup é um fluxo histórico separado e não usa o normalizador
+de novas transações. A verificação de tabela vazia e a inserção são coordenadas
+por uma RPC transacional no Repository, com lock para impedir restaurações
+concorrentes sobre a mesma base.
+
+---
+
+## Timeline — fronteira entre Services e Components
+
+A preparação de dados da Timeline pertence a `services/timeline_service.py`.
+Esse módulo é responsável por interpretar as datas, aplicar competência e
+período, separar pagamentos legados sem liquidação e ordenar os registros.
+
+`components/mobile_transactions.py` é responsável somente por filtros de
+interface, renderização de cartões, grupos, avisos e gráfico. Components não
+devem implementar regras temporais ou financeiras nem importar lógica de
+Timeline de outros Components.
+
+Os testes de contrato da Timeline ficam em
+`tests/test_transaction_timeline.py` e devem importar diretamente o Service.
 
 ---
 

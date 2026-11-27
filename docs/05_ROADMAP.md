@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** Julho de 2026
+**Última atualização:** 27 de novembro de 2026
 
 ---
 
@@ -58,9 +58,9 @@ O sistema atualmente possui:
 
 ✔ Dashboard
 
-✔ Backup
+◐ Backup de transações (escopo limitado)
 
-✔ Importação
+◐ Parser CSV legado (interface indisponível)
 
 ✔ Dívidas Informais
 
@@ -116,6 +116,24 @@ Separar responsabilidades.
 
 ---
 
+### Invariantes do modelo de Crédito
+
+Status
+
+🟢 Implementado e coberto por testes
+
+Objetivo
+
+Centralizar no Transaction Service o status inicial, a competência, a edição
+e a liquidação de compras no Crédito. Preservar as competências previamente
+calculadas de parcelamentos e destinos escolhidos em duplicações/clonagens,
+sem reescrever datas históricas.
+
+Contrato vigente: DEC-029 em docs/06_DECISIONS.md.
+Implementação e validação: docs/SPRINT_05_INVARIANTES_CREDITO.md.
+
+---
+
 ### Interface Mobile
 
 Status
@@ -162,13 +180,26 @@ Melhorar a utilização diária.
 
 ## Timeline
 
+Status
+
+🟢 Implementação unificada concluída; validação visual manual pendente.
+
 Prioridade
 
 ★★★★★
 
 Objetivo
 
-Transformar a listagem em uma experiência semelhante a um extrato financeiro.
+Manter uma Timeline única com três filtros de status. Pagos são posicionados
+pela data efetiva de liquidação; pagos legados sem essa data permanecem em
+grupo próprio pela competência, sem data fictícia; pendentes são posicionados
+por `criado_em` e filtrados pela competência.
+
+O gráfico de despesas é uma análise por competência (`mes` + `ano`) e não
+precisa somar exatamente os cartões visíveis no recorte cronológico da Timeline.
+
+Contrato vigente: `DEC-028` em `docs/06_DECISIONS.md`.
+Implementação e testes: `docs/SPRINT_04_TIMELINE.md`.
 
 ---
 
@@ -218,11 +249,16 @@ Aumentar velocidade.
 
 Status
 
-🟡 Planejada
+🟡 Parcialmente executada. O MVP de Recorrências está implementado; categorização
+inteligente e importação inteligente permanecem planejadas.
 
 ---
 
 ## Recorrências
+
+Status
+
+🟢 MVP implementado
 
 Prioridade
 
@@ -230,7 +266,9 @@ Prioridade
 
 Objetivo
 
-Eliminar cadastros repetitivos.
+Eliminar cadastros repetitivos por meio de regras mensais, lifecycle próprio e
+materialização idempotente de ocorrências. Evoluções futuras poderão ampliar
+periodicidade, flexibilidade de valores e gerenciamento de ocorrências.
 
 ---
 
@@ -247,6 +285,11 @@ Reconhecer lançamentos automaticamente.
 ---
 
 ## Importação Inteligente
+
+Status
+
+🟡 Planejada. O parser CSV antigo não está disponível na interface Mobile;
+prévia, diagnóstico de linhas e deduplicação devem existir antes da reativação.
 
 Prioridade
 

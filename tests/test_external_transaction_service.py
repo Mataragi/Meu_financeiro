@@ -3,7 +3,10 @@ import pytest
 
 from services import external_transaction_service as registrar
 from services import chatgpt_bridge
-from services.transaction_service import normalizar_data_transacao
+from services.transaction_service import (
+    normalizar_data_transacao,
+    normalizar_novo_lancamento,
+)
 
 
 PAYLOAD = {
@@ -38,6 +41,14 @@ class FakeTransactionService:
 
     def normalizar_data_transacao(self, valor):
         return normalizar_data_transacao(valor)
+
+    def normalizar_novo_lancamento(
+        self, dados, *, recalcular_competencia_credito=False
+    ):
+        return normalizar_novo_lancamento(
+            dados,
+            recalcular_competencia_credito=recalcular_competencia_credito,
+        )
 
 
 def test_registra_payload_valido_reutilizando_transaction_service(monkeypatch):
@@ -75,6 +86,29 @@ def test_credito_forca_status_pendente(monkeypatch):
     )
 
     assert fake.inseridos[0][0]["status"] == "Pendente"
+
+
+def test_compra_credito_externa_recalcula_competencia_antes_da_deduplicacao(
+    monkeypatch,
+):
+    fake = FakeTransactionService()
+    monkeypatch.setattr(registrar, "transaction_service", fake)
+
+    proposta = registrar.preparar_transacao_externa({
+        **PAYLOAD,
+        "mes": "SETEMBRO",
+        "ano": 2026,
+        "data_transacao": "2026-09-05",
+        "forma_pagamento": "Crédito",
+        "status": "Pago",
+        "data_liquidacao": None,
+    })
+
+    assert proposta["payload"]["status"] == "Pendente"
+    assert proposta["payload"]["mes"] == "OUTUBRO"
+    assert proposta["payload"]["ano"] == 2026
+    assert fake.consultas == [("OUTUBRO", 2026)]
+    assert fake.inseridos == []
 
 
 def test_importacao_externa_rejeita_novo_pago_sem_data(monkeypatch):

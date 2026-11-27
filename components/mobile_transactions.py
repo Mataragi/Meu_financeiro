@@ -1,5 +1,6 @@
 from datetime import date
 from html import escape
+from textwrap import dedent
 
 import altair as alt
 import pandas as pd
@@ -25,6 +26,7 @@ from components.mobile_helpers import (
 )
 from services.transaction_service import (
     atualizar_registro,
+    calcular_competencia_credito,
     duplicar_registro,
     excluir_multiplos,
     inserir_parcelado,
@@ -34,10 +36,21 @@ from utils.forma_pagamento import FORMAS_PAGAMENTO
 from utils.formatacao import formatar_valor_exibicao
 from utils.status import STATUS_PAGO, STATUS_PENDENTE
 from utils.tipo_transacao import TIPO_DESPESA, TIPO_RECEITA
+from services.timeline_service import preparar_timeline_unificada
 
 
 FORMAS_PAGAMENTO_NOVO = list(FORMAS_PAGAMENTO)
 FORMAS_PAGAMENTO_EDICAO = ["Não informado", *FORMAS_PAGAMENTO_NOVO]
+
+
+def _opcoes_status_nova_transacao(forma_pagamento):
+    """Retorna opções com status padrão adequado à forma de pagamento."""
+    if forma_pagamento == "Crédito":
+        return [STATUS_PENDENTE]
+    if forma_pagamento in ("PIX", "Débito"):
+        return [STATUS_PAGO, STATUS_PENDENTE]
+    return [STATUS_PENDENTE, STATUS_PAGO]
+
 
 ICONS_BY_CATEGORY = {
     "Moradia": "🏠",
@@ -72,11 +85,43 @@ def _forma_pagamento_para_exibicao(valor):
 def _render_transaction_summary(registro):
     categoria = str(registro.get("categoria") or "Sem categoria")
     descricao = str(registro.get("descricao") or "Sem descrição")
-    data = formatar_data(registro.get("data_transacao")) or "Data não informada"
+    status = str(registro.get("status") or STATUS_PENDENTE)
+    data_referencia = registro.get("_timeline_date")
+    try:
+        data_ausente = data_referencia is None or pd.isna(data_referencia)
+    except (TypeError, ValueError):
+        data_ausente = data_referencia is None
+    if data_ausente:
+        campo_data = "data_liquidacao" if status == STATUS_PAGO else "criado_em"
+        data_referencia = registro.get(campo_data)
+    data = formatar_data(data_referencia)
+    if status == STATUS_PAGO:
+        fonte_data = registro.get("_timeline_date_source")
+        if fonte_data == "data_liquidacao_ausente":
+            data_contexto = "Liquidação não informada"
+        elif fonte_data == "regra_credito_dia_05":
+            data_contexto = f"Fatura de Crédito considerada paga em {data} (regra do dia 05)"
+        else:
+            data_contexto = (
+                f"Pago em {data}" if data else "Data de pagamento não informada"
+            )
+    else:
+        data_contexto = (
+            f"Cadastrado em {data}" if data else "Data de cadastro não informada"
+        )
+    data_operacao = formatar_data(registro.get("data_transacao"))
+    contexto_operacao = (
+        f" · Operação em {data_operacao}"
+        if (
+            data_operacao
+            and data_operacao != data
+            and registro.get("_timeline_date_source") != "data_transacao"
+        )
+        else ""
+    )
     forma_pagamento = _forma_pagamento_para_exibicao(
         registro.get("forma_pagamento")
     )
-    status = str(registro.get("status") or "Pendente")
     tipo = str(registro.get("tipo") or TIPO_DESPESA)
     valor = formatar_valor_exibicao(registro.get("valor"))
     status_class = (
@@ -113,14 +158,28 @@ def _render_transaction_summary(registro):
     except (TypeError, ValueError, OverflowError):
         parcela = ""
 
-    st.markdown(
-        f"""
+    vencimento_html = ""
+    if status == STATUS_PENDENTE:
+        vencimento = (
+            formatar_data(registro.get("_timeline_due_date"))
+            or "Não informado"
+        )
+        vencimento_html = (
+            f'<div class="financeiro-pro-transaction-due">'
+            f'Vencimento: {escape(vencimento)}</div>'
+        )
+
+    html = "\n".join(
+        linha.lstrip()
+        for linha in dedent(
+            f"""
         <div class="financeiro-pro-transaction-detail">
             <div class="financeiro-pro-transaction-icon">{icon}</div>
             <div class="financeiro-pro-transaction-main">
                 <div class="financeiro-pro-transaction-description">{escape(descricao)}</div>
                 <div class="financeiro-pro-transaction-meta">
-                    {escape(categoria)}{escape(parcela)} · {escape(data)} · {escape(forma_pagamento)}{escape(marcador_recorrencia)}
+                    {escape(categoria)}{escape(parcela)} · {escape(data_contexto)}{escape(contexto_operacao)} · {escape(forma_pagamento)}{escape(marcador_recorrencia)}
+                    {vencimento_html}
                 </div>
             </div>
             <div class="financeiro-pro-transaction-side">
@@ -130,9 +189,10 @@ def _render_transaction_summary(registro):
                 </span>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
+        ).splitlines()
     )
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def _data_transacao_para_formulario(registro):
@@ -239,10 +299,19 @@ def render_mobile_transaction_form(ano, mes):
                     help="Compras no crédito entram como pendentes até a baixa da fatura.",
                 )
             else:
+                status_pago_por_padrao = forma_pagamento in ("PIX", "Débito")
+                opcoes_status = _opcoes_status_nova_transacao(forma_pagamento)
                 status = st.selectbox(
                     "Status",
-                    [STATUS_PENDENTE, STATUS_PAGO],
-                    key="nova_status",
+                    opcoes_status,
+                    index=0,
+                    key=f"nova_status_{forma_pagamento}",
+                    help=(
+                        "PIX e Débito começam como Pagos. "
+                        "Altere para Pendente se a obrigação ainda não foi quitada."
+                        if status_pago_por_padrao
+                        else "Defina se a movimentação já foi liquidada."
+                    ),
                 )
 
         st.markdown("**Datas**")
@@ -404,19 +473,22 @@ def _render_edicao_inline(registro):
     )
 
     forma_atual = registro.get("forma_pagamento")
-    forma_index = (
-        FORMAS_PAGAMENTO_EDICAO.index(forma_atual)
-        if forma_atual in FORMAS_PAGAMENTO_EDICAO
-        else 0
-    )
+    status_registro_pago = registro.get("status") == STATUS_PAGO
+    # Forma de pagamento e situação da liquidação são dimensões independentes.
+    # A forma Crédito pode corrigir registros pagos sem reabrir a obrigação.
+    opcoes_forma_pagamento = list(FORMAS_PAGAMENTO_EDICAO)
     nova_forma_pagamento = st.selectbox(
         "Forma de pagamento",
-        FORMAS_PAGAMENTO_EDICAO,
-        index=forma_index,
-        disabled=registro.get("status") == STATUS_PAGO,
+        opcoes_forma_pagamento,
+        index=(
+            opcoes_forma_pagamento.index(forma_atual)
+            if forma_atual in opcoes_forma_pagamento
+            else 0
+        ),
         help=(
-            "A forma de pagamento de uma transação liquidada não pode ser alterada aqui."
-            if registro.get("status") == STATUS_PAGO
+            "Você pode corrigir a forma de pagamento sem alterar o status "
+            "ou a data de liquidação já registrados."
+            if status_registro_pago
             else None
         ),
         key=f"edit_forma_pagamento_inline_{registro_id}",
@@ -470,21 +542,32 @@ def _render_edicao_inline(registro):
     )
 
     data_existente = _data_transacao_para_formulario(registro)
-    if data_existente is not None:
-        nova_data_transacao = st.date_input(
-            "Data da transação",
-            value=data_existente,
-            format="DD/MM/YYYY",
-            key=f"edit_data_transacao_inline_{registro_id}",
+    nova_data_transacao = st.date_input(
+        "Data da transação",
+        value=data_existente,
+        format="DD/MM/YYYY",
+        key=f"edit_data_transacao_inline_{registro_id}",
+        help=(
+            "Informe ou corrija a data em que a operação aconteceu. "
+            "Isso não altera a data efetiva da liquidação."
+        ),
+    )
+    deve_prever_competencia_credito = (
+        nova_forma_pagamento == "Crédito"
+        and nova_data_transacao is not None
+        and (
+            nova_data_transacao != data_existente
+            or (forma_atual != "Crédito" and not status_registro_pago)
         )
-    else:
-        nova_data_transacao = None
-        st.caption("Data da transação não informada neste registro histórico.")
-
-    if nova_forma_pagamento == "Crédito" and registro.get("forma_pagamento") != "Crédito":
-        st.info("Ao alterar para Crédito, o status será salvo como Pendente.")
-        novo_status = STATUS_PENDENTE
-        data_liquidacao_edicao = None
+    )
+    if deve_prever_competencia_credito:
+        mes_credito, ano_credito = calcular_competencia_credito(
+            nova_data_transacao
+        )
+        st.info(
+            "A competência da fatura será ajustada para "
+            f"{mes_credito}/{ano_credito} ao salvar."
+        )
 
     col_salvar, col_cancelar = st.columns(2)
     with col_salvar:
@@ -731,9 +814,11 @@ def render_mobile_transaction_list(
     status_view="Todos",
     forma_pagamento_view=None,
     tipo_view="Todos",
+    ano=None,
+    df_historico=None,
 ):
     st.markdown(
-        '<div class="financeiro-pro-transactions-title">Transações</div>',
+        '<div class="financeiro-pro-transactions-title">Timeline · Movimentações</div>',
         unsafe_allow_html=True,
     )
 
@@ -762,44 +847,104 @@ def render_mobile_transaction_list(
         st.info("Selecione um MÊS para visualizar os registros.")
         return
 
-    df_lista = filtrar_status(df_base.copy(), status_view)
+    origem = df_historico if df_historico is not None else df_base
+    df_lista, _ = preparar_timeline_unificada(
+        origem,
+        ano,
+        mes,
+        status_view=status_view,
+    )
+
     df_lista = filtrar_tipo(df_lista, tipo_view)
     df_lista = filtrar_categoria(df_lista, categoria_view)
     df_lista = filtrar_forma_pagamento(df_lista, forma_pagamento_view)
-
     if busca:
         df_lista = filtrar_busca(df_lista, busca)
 
-    if df_lista.empty:
-        st.info("Nenhum registro encontrado para esse filtro.")
-        return
+    # O gráfico representa a competência selecionada, não o recorte
+    # cronológico do extrato. A Timeline usa o histórico completo e datas de
+    # evento; o gráfico usa os lançamentos da competência carregados em df_base.
+    # Assim, pagamentos antigos sem data_liquidacao não desaparecem do total
+    # mensal apenas porque sua data de operação/liquidação é diferente.
+    df_grafico = df_base.copy()
+    df_grafico = filtrar_status(df_grafico, status_view)
+    df_grafico = filtrar_tipo(df_grafico, tipo_view)
+    df_grafico = filtrar_categoria(df_grafico, categoria_view)
+    df_grafico = filtrar_forma_pagamento(df_grafico, forma_pagamento_view)
+    if busca:
+        df_grafico = filtrar_busca(df_grafico, busca)
 
-    if tipo_view != "Receitas":
-        _render_category_expense_chart(df_lista, categoria_view)
+    st.caption(
+        "Gráfico por competência do lançamento (mês/ano). "
+        "A Timeline abaixo usa a data efetiva de liquidação para pagos "
+        "e a data de cadastro para pendentes. Crédito pago sem data registrada usa o dia 05 da competência."
+    )
+    _render_category_expense_chart(df_grafico, categoria_view)
+
+    # A contagem respeita também os filtros visuais aplicados à Timeline.
+    sem_data_filtrada = df_lista[df_lista["_timeline_sem_data"]]
+    sem_data_pago = int(
+        (sem_data_filtrada["status"] == STATUS_PAGO).sum()
+    )
+    sem_data_pendente = int(
+        (sem_data_filtrada["status"] == STATUS_PENDENTE).sum()
+    )
+    total_sem_data = sem_data_pago + sem_data_pendente
+    if total_sem_data:
+        detalhes = []
+        if sem_data_pago:
+            detalhes.append(f"{sem_data_pago} pago(s) sem data de liquidação")
+        if sem_data_pendente:
+            detalhes.append(f"{sem_data_pendente} pendente(s) sem data de cadastro")
+        st.warning(
+            f"{total_sem_data} lançamento(s) sem data cronológica "
+            f"({', '.join(detalhes)}). Eles permanecem visíveis pela competência, "
+            "mas nenhuma data de pagamento ou cadastro foi inventada."
+        )
+
+    if df_lista.empty:
+        st.info("Nenhum lançamento encontrado neste período e nos filtros selecionados.")
+        return
 
     if "categoria" not in df_lista.columns:
         df_lista["categoria"] = "Sem categoria"
-    if "vencimento" not in df_lista.columns:
-        df_lista["vencimento"] = ""
 
-    for _, row in df_lista.iterrows():
-        registro = row.to_dict()
-        registro_id = registro.get("id")
-        titulo = str(registro.get("descricao", "Sem descrição"))
-        valor = formatar_valor_exibicao(registro.get("valor"))
-        status = str(registro.get("status", ""))
-        tipo = str(registro.get("tipo") or TIPO_DESPESA)
-        icon = ICONS_BY_CATEGORY.get(
-            str(registro.get("categoria") or "Sem categoria"),
-            "📌",
-        )
-        valor_prefixo = "+ " if tipo == TIPO_RECEITA else "− "
+    dias_semana = (
+        "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+        "sexta-feira", "sábado", "domingo",
+    )
+    for chave_grupo, grupo in df_lista.groupby(
+        "_timeline_group_key", sort=False, dropna=False
+    ):
+        if chave_grupo == "__PAGO_SEM_DATA_LIQUIDACAO__":
+            titulo_data = "Pagos sem data de liquidação"
+        elif chave_grupo == "__PENDENTE_SEM_DATA_CADASTRO__":
+            titulo_data = "Pendentes sem data de cadastro"
+        else:
+            data_grupo = date.fromisoformat(str(chave_grupo))
+            titulo_data = (
+                f"{dias_semana[data_grupo.weekday()]}, "
+                f"{data_grupo:%d/%m/%Y}"
+            ).capitalize()
+        st.markdown(f"**{titulo_data}**")
+        for _, row in grupo.iterrows():
+            registro = row.to_dict()
+            registro_id = registro.get("id")
+            titulo = str(registro.get("descricao", "Sem descrição"))
+            valor = formatar_valor_exibicao(registro.get("valor"))
+            status = str(registro.get("status", ""))
+            tipo = str(registro.get("tipo") or TIPO_DESPESA)
+            icon = ICONS_BY_CATEGORY.get(
+                str(registro.get("categoria") or "Sem categoria"),
+                "📌",
+            )
+            valor_prefixo = "+ " if tipo == TIPO_RECEITA else "− "
 
-        transacao = st.expander(
-            f"{icon}  {titulo}  ·  {valor_prefixo}{valor}  ·  {status}",
-            key=f"transacao_expander_{registro_id}",
-            on_change="rerun",
-        )
-        with transacao:
-            _render_transaction_summary(registro)
-            _render_transaction_actions(registro)
+            transacao = st.expander(
+                f"{icon}  {titulo}  ·  {valor_prefixo}{valor}  ·  {status}",
+                key=f"transacao_expander_{registro_id}",
+                on_change="rerun",
+            )
+            with transacao:
+                _render_transaction_summary(registro)
+                _render_transaction_actions(registro)

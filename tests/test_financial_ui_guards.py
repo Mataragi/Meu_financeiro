@@ -29,7 +29,7 @@ mobile._render_metrics(pd.DataFrame())
     )
 
 
-def test_paid_transaction_status_and_payment_method_are_locked(monkeypatch):
+def test_paid_transaction_status_locked_but_payment_method_editable(monkeypatch):
     monkeypatch.setattr(mobile_transactions, "atualizar_registro", lambda *_args: None)
 
     app = AppTest.from_string(
@@ -54,4 +54,44 @@ mobile_transactions._render_edicao_inline({
     forma = next(item for item in app.selectbox if item.label == "Forma de pagamento")
     assert status.disabled is True
     assert status.value == STATUS_PAGO
-    assert forma.disabled is True
+    assert forma.disabled is False
+    assert "PIX" in forma.options
+    assert "Débito" in forma.options
+    assert "Crédito" in forma.options
+
+def test_paid_transaction_changed_to_credit_preserves_paid_status_and_settlement(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        mobile_transactions,
+        "atualizar_registro",
+        lambda registro_id, dados: captured.update(
+            registro_id=registro_id, dados=dados
+        ),
+    )
+
+    app = AppTest.from_string(
+        """
+from components import mobile_transactions
+mobile_transactions._render_edicao_inline({
+    "id": 9002,
+    "descricao": "Compra corrigida para crédito",
+    "valor": 120.0,
+    "categoria": "Moradia",
+    "forma_pagamento": "PIX",
+    "status": "Pago",
+    "vencimento": 10,
+    "data_transacao": "2026-10-10",
+    "data_liquidacao": "2026-10-10",
+})
+"""
+    ).run()
+
+    forma = next(item for item in app.selectbox if item.label == "Forma de pagamento")
+    forma.set_value("Crédito").run()
+    next(item for item in app.button if item.label == "💾 Salvar").click().run()
+
+    assert not app.exception
+    assert captured["registro_id"] == 9002
+    assert captured["dados"]["forma_pagamento"] == "Crédito"
+    assert captured["dados"]["status"] == "Pago"
+    assert "data_liquidacao" not in captured["dados"]

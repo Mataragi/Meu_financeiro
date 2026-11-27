@@ -61,16 +61,19 @@ Controle separado para valores emprestados entre pessoas, mantendo esse domínio
 
 ### 📥 Importação de extratos
 
-- Importação de arquivos CSV;
-- processamento de extratos bancários;
-- conversão dos registros para o modelo de transações;
-- preparação para uma futura evolução do importador com validação, prévia e seleção de registros.
+O parser CSV legado foi revisado para reconhecer colunas por nome e processar
+valores bancários com notação brasileira. **A interface de importação não está
+disponível na aplicação Mobile atual.** A reativação depende de prévia,
+relatório de linhas rejeitadas, seleção e proteção contra duplicidades.
 
-### 💾 Backup
+### 💾 Backup de transações
 
-- Exportação de dados;
-- geração de backup em CSV;
-- restauração de dados.
+- Exportação CSV da tabela transacoes;
+- restauração somente quando a tabela de transações está vazia;
+- ocorrências recorrentes são restauradas como registros independentes.
+
+O arquivo atual não inclui dívidas informais, regras de recorrência ou saldo
+inicial. Consulte DEC-030 antes de utilizar a restauração.
 
 ### 📱 Interface
 
@@ -117,3 +120,23 @@ O Financeiro Pro utiliza uma aplicação monolítica organizada em camadas, com 
 ┌──────────────────────────────┐
 │     Supabase / PostgreSQL    │
 └──────────────────────────────┘
+```
+
+---
+
+## 🧪 Ambientes e demonstração
+
+O projeto mantém ambientes isolados para produção, homologação e testes.
+Consulte [docs/DEMO_E_TESTES.md](docs/DEMO_E_TESTES.md) para configurar o
+Supabase demo, executar migrations, carregar dados fictícios e iniciar a
+aplicação no ambiente correto.
+
+## 📚 Documentação e regras do produto
+
+- [Decisões vigentes de negócio e arquitetura](docs/06_DECISIONS.md): fonte
+  normativa para regras financeiras.
+- [Auditoria do modelo financeiro e Timeline](docs/AUDITORIA_MODELO_FINANCEIRO_TIMELINE.md):
+  achados, correções e riscos pendentes da revisão de novembro de 2026.
+- [Documentação do banco](docs/02_DATABASE.md): estrutura e significado dos campos.
+- [Guia de desenvolvimento](docs/08_DEVELOPMENT_GUIDE.md): precedência documental
+  e procedimento para resolver conflitos antes de implementar.

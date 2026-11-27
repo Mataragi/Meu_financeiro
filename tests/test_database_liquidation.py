@@ -38,6 +38,7 @@ def test_database_liquidar_transacoes_chama_rpc_com_payload_fechado(monkeypatch)
             "p_ids": [10, 11],
             "p_data_liquidacao": "2026-11-14",
             "p_atualizacoes": {"descricao": "Conta quitada"},
+            "p_permitir_credito": False,
         },
     )]
 
@@ -48,3 +49,17 @@ def test_database_liquidar_transacoes_envia_objeto_vazio_por_padrao(monkeypatch)
 
     assert database.liquidar_transacoes([10], "2026-11-14") == []
     assert fake.calls[0][1]["p_atualizacoes"] == {}
+    assert fake.calls[0][1]["p_permitir_credito"] is False
+
+
+def test_database_rpc_sinaliza_quando_e_pagamento_especializado_de_fatura(
+    monkeypatch,
+):
+    fake = _FakeSupabaseRPC()
+    monkeypatch.setattr(database, "supabase", fake)
+
+    database.liquidar_transacoes(
+        [10, 11], "2026-11-14", permitir_credito=True
+    )
+
+    assert fake.calls[0][1]["p_permitir_credito"] is True

@@ -32,6 +32,11 @@ def test_mobile_compose_recorrencias_uma_vez_na_ordem_aprovada(monkeypatch):
     )
     monkeypatch.setattr(
         mobile,
+        "carregar_historico_completo",
+        lambda: eventos.append("historico") or pd.DataFrame(),
+    )
+    monkeypatch.setattr(
+        mobile,
         "_render_metrics",
         lambda _df: eventos.append("metricas"),
     )
@@ -48,7 +53,7 @@ def test_mobile_compose_recorrencias_uma_vez_na_ordem_aprovada(monkeypatch):
     monkeypatch.setattr(
         mobile,
         "render_mobile_transaction_list",
-        lambda df, mes, status_view, tipo_view: eventos.append(
+        lambda df, mes, status_view, tipo_view, **kwargs: eventos.append(
             ("transacoes", mes, status_view, tipo_view)
         ),
     )
@@ -89,6 +94,7 @@ def test_mobile_compose_recorrencias_uma_vez_na_ordem_aprovada(monkeypatch):
         ("carregar", "OUTUBRO", 2026),
         "metricas",
         ("nova_transacao", 2026, "OUTUBRO"),
+        "historico",
         ("transacoes", "OUTUBRO", "Todos", "Todos"),
         ("acoes", "OUTUBRO"),
         "ferramentas",
@@ -406,3 +412,79 @@ def test_acoes_exibem_valor_nulo_sem_excecao():
 
     assert any("Valor não informado" in label for label in opcoes)
     assert any("R$ 0,00" in label for label in opcoes)
+
+def test_transaction_summary_renderiza_html_completo_sem_bloco_de_codigo(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(
+        mobile_transactions.st,
+        "markdown",
+        lambda conteudo, **kwargs: capturado.update(
+            conteudo=conteudo, kwargs=kwargs
+        ),
+    )
+
+    mobile_transactions._render_transaction_summary({
+        "id": 10,
+        "descricao": "Produtos de limpeza",
+        "categoria": "Mercado",
+        "status": "Pago",
+        "tipo": "Despesa",
+        "valor": 90.0,
+        "data_liquidacao": "2026-11-25",
+        "data_transacao": "2026-11-25",
+        "forma_pagamento": "PIX",
+        "_timeline_date": pd.Timestamp("2026-11-25").date(),
+    })
+
+    html = capturado["conteudo"]
+    assert html.lstrip().startswith('<div class="financeiro-pro-transaction-detail">')
+    assert '<div class="financeiro-pro-transaction-side">' in html
+    assert '<span class="financeiro-pro-status financeiro-pro-status-pago">' in html
+    assert '</div>' in html
+    assert capturado["kwargs"]["unsafe_allow_html"] is True
+    assert not any(line.startswith("    <div") for line in html.splitlines())
+
+def test_status_padrao_nova_transacao_por_forma_de_pagamento():
+    assert mobile_transactions._opcoes_status_nova_transacao("Crédito") == [
+        "Pendente"
+    ]
+    assert mobile_transactions._opcoes_status_nova_transacao("PIX") == [
+        "Pago", "Pendente"
+    ]
+    assert mobile_transactions._opcoes_status_nova_transacao("Débito") == [
+        "Pago", "Pendente"
+    ]
+    assert mobile_transactions._opcoes_status_nova_transacao("Dinheiro") == [
+        "Pendente", "Pago"
+    ]
+
+
+def test_pagamento_legado_sem_data_liquidacao_nao_confunde_data_da_compra_com_pagamento(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(
+        mobile_transactions.st,
+        "markdown",
+        lambda conteudo, **kwargs: capturado.update(
+            conteudo=conteudo, kwargs=kwargs
+        ),
+    )
+
+    mobile_transactions._render_transaction_summary({
+        "id": 9010,
+        "descricao": "Compra no crédito",
+        "categoria": "Mercado",
+        "status": "Pago",
+        "tipo": "Despesa",
+        "valor": 150.0,
+        "forma_pagamento": "Crédito",
+        "data_liquidacao": None,
+        "data_transacao": "2026-10-15",
+        "_timeline_date": None,
+        "_timeline_date_source": "data_liquidacao_ausente",
+    })
+
+    html = capturado["conteudo"]
+    assert "Liquidação não informada" in html
+    assert "Operação em 15/10/2026" in html
+    assert "Pago em 15/10/2026" not in html
+    assert capturado["kwargs"]["unsafe_allow_html"] is True

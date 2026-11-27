@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlsplit
 
 import streamlit as st
 from supabase import create_client
@@ -18,6 +19,24 @@ def _configuracao_supabase():
                 "e [demo].SUPABASE_SERVICE_ROLE_KEY nos secrets do Streamlit. "
                 "Configure um projeto Supabase exclusivo para demonstração."
             )
+
+        url_producao = st.secrets.get("SUPABASE_URL")
+        host_demo = urlsplit(str(url).strip()).hostname
+        host_producao = (
+            urlsplit(str(url_producao).strip()).hostname
+            if url_producao
+            else None
+        )
+        if (
+            host_demo
+            and host_producao
+            and host_demo.casefold() == host_producao.casefold()
+        ):
+            raise RuntimeError(
+                "O ambiente demo aponta para o mesmo projeto Supabase "
+                "configurado em produção. Use um projeto independente."
+            )
+
         return url, chave
 
     if ambiente != "production":

@@ -162,6 +162,19 @@ Toda documentação oficial do projeto.
 
 ---
 
+## Aplicação de migrations
+
+Quando uma alteração no Service exigir uma nova assinatura de RPC ou uma
+restrição no PostgreSQL, a migration deverá ser aplicada e validada no ambiente
+alvo antes de publicar a versão da aplicação que depende dela. Não publicar
+o cliente primeiro: o código e a assinatura da RPC precisam evoluir juntos.
+
+A validação deve incluir testes de integração PostgreSQL isolados e confirmação
+dos privilégios da função. Nunca aplicar migrations diretamente em produção
+sem revisão do diff, confirmação do projeto Supabase e autorização explícita.
+
+---
+
 # 5. Regras para Desenvolvimento
 
 Antes de criar qualquer funcionalidade, responder:
@@ -234,11 +247,35 @@ Criar novos módulos apenas quando houver uma nova responsabilidade claramente d
 
 Toda alteração estrutural deve respeitar os princípios definidos em:
 
-- DATABASE.md
-- ARCHITECTURE.md
-- ARCHITECTURE_DECISIONS.md
+- `docs/02_DATABASE.md`
+- `docs/01_ARCHITECTURE.md`
+- `docs/09_ARCHITECTURE_DECISIONS.md`
+- `docs/06_DECISIONS.md` para regras de negócio e financeiras
 
 Mudanças estruturais devem ser documentadas antes da implementação.
+
+## Ordem de autoridade documental
+
+Para regras de negócio e comportamento financeiro, consultar primeiro
+`docs/06_DECISIONS.md`. Decisões marcadas como vigentes são normativas;
+decisões substituídas preservam histórico, mas não orientam código novo.
+
+Os documentos de Sprint registram implementação, escopo e validação. O
+Roadmap registra planejamento. O Changelog registra alterações realizadas.
+Nenhum desses documentos deve contradizer ou sobrescrever silenciosamente uma
+decisão vigente.
+
+Quando houver divergência:
+1. identificar os documentos e trechos conflitantes;
+2. não escolher uma regra por inferência;
+3. formalizar a decisão vigente no Decisions Log;
+4. alinhar Sprint, Features, Database, indicadores, Roadmap e Changelog
+   afetados;
+5. só então alterar o código e os testes.
+
+As referências de documentação técnica devem apontar para os arquivos reais do
+repositório: `docs/01_ARCHITECTURE.md`, `docs/02_DATABASE.md`,
+`docs/09_ARCHITECTURE_DECISIONS.md` e `docs/06_DECISIONS.md`.
 
 ---
 

@@ -12,6 +12,91 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 
 ## Added
 
+- DEC-030, DEC-031 e DEC-032: contratos de backup de transações, ciclo de vida
+  do importador CSV legado e validação de liquidação no PostgreSQL.
+- Migração 20261127190000_enforce_credit_invoice_settlement.sql: RPC de
+  liquidação com modo explícito para pagamento de fatura de Crédito.
+- Parser de extratos endurecido: identificação de colunas pelo nome, suporte a
+  ordem variável e tratamento de valores numéricos e brasileiros.
+- DEC-029 e docs/SPRINT_05_INVARIANTES_CREDITO.md: contrato único para
+  criação, edição, competência e liquidação de compras no Crédito.
+- Normalizador de novas transações no Transaction Service, compartilhado por
+  inserção comum, recorrências e integrações externas, mantendo a restauração
+  histórica deliberadamente separada.
+- Timeline Mobile unificada: pagos com data conhecida são ordenados por
+  `data_liquidacao`; pendentes, por `criado_em` dentro da competência; pagos
+  legados sem liquidação permanecem em grupo separado pela competência.
+- Gráfico de despesas por categoria mantido visível em todos os filtros de status,
+  calculado sobre os lançamentos da competência, independentemente do recorte
+  cronológico usado para posicionar os cartões da Timeline.
+- Preparação isolada dos dados e regras de data movida para
+  `services/timeline_service.py`, respeitando a separação entre Services e UI,
+  sem nova tabela ou migração.
+- DEC-028 consolidou a semântica de data da operação, competência da fatura,
+  cadastro e liquidação; pagos legados sem data de liquidação agora permanecem
+  visíveis pela competência em grupo separado, sem data fictícia.
+- Auditoria documental do modelo financeiro registrada em
+  `docs/AUDITORIA_MODELO_FINANCEIRO_TIMELINE.md`, incluindo riscos e etapas futuras.
+- Consulta somente de leitura identificou 697 pagamentos legados sem
+  `data_liquidacao` em 2026 (R$ 139.121,64); consulta detalhada documentada em
+  `scripts/audit_legacy_liquidations.sql`, sem atualização de dados.
+
+## Changed
+
+- A listagem Mobile passou a oferecer os filtros `Todos`, `Pendentes` e
+  `Pagos` em uma única Timeline cronológica.
+- Pagos com data_liquidacao são filtrados e posicionados pelo dia efetivo
+  da liquidação. Pagos legados sem essa data permanecem visíveis pela competência,
+  em grupo separado e sem data cronológica; data_transacao é apenas a data da
+  operação e nunca substitui a data de pagamento. Pendentes são filtrados pela
+  competência e ordenados por criado_em. Regra vigente: DEC-028.
+- O filtro de ano/mês usa a data_liquidacao para pagos com data conhecida,
+  e a competência para pendentes e pagos legados sem data de liquidação.
+  `criado_em` ordena pendências dentro da competência. `Mês = TODOS` mostra
+  o ano selecionado, respeitando essas mesmas regras.
+- Registros sem a data de referência necessária permanecem agrupados ao final
+  e são sinalizados para revisão, sem datas artificiais.
+- Corrigida a renderização HTML dos detalhes dos cartões da Timeline: o conteúdo
+  do bloco de detalhes não é mais interpretado pelo Markdown como código.
+- Edição de transações passa a permitir preencher `data_transacao` ausente,
+  mantendo-a independente de `data_liquidacao`.
+- Forma de pagamento pode ser corrigida em transações já pagas, incluindo
+  conversão para Crédito, sem alterar o status nem a data de liquidação.
+  Forma de pagamento e liquidação são dimensões independentes.
+- O PostgreSQL passou a validar o modo de liquidação: baixa comum rejeita
+  Crédito; pagamento especializado exige somente Despesas no Crédito de uma
+  única competência. A migração deve preceder o deploy do cliente atualizado.
+- DEC-033 formaliza as validações do domínio de Dívidas Informais, mantendo
+  esse módulo independente do fluxo principal de caixa.
+- Debt Service rejeita valores não finitos ou não positivos, pessoa/descrição
+  vazias, tipos inválidos e tentativas de alterar campos de sistema.
+- A interface de dívidas informa falhas de validação e exige valores positivos.
+
+- Novas transações e edições rejeitam valores negativos ou não finitos; compras
+  no Crédito só podem ser Despesas.
+- A RPC reconhece aliases históricos de tipo e forma de pagamento ao validar o pagamento de fatura, mantendo compatibilidade com Saída/Saida e Cartão de Crédito.
+- A restauração de backup usa uma única RPC transacional, sem carregar o histórico inteiro em memória, e serializa submissões concorrentes.
+- Restauração de backup passou a exigir tabela de transações vazia por RPC
+  atômica com lock no PostgreSQL; ocorrências restauradas perdem o vínculo de
+  recorrência e permanecem como histórico independente.
+- A interface de backup informa que o CSV contém somente transações e não inclui
+  dívidas informais, regras de recorrência ou saldo inicial.
+- O importador CSV legado permanece fora da interface Mobile até receber prévia,
+  diagnóstico de linhas e proteção contra reimportação duplicada.
+- Edição da data real de uma compra no Crédito recalcula a competência pela
+  regra de fechamento e exibe a competência resultante antes de salvar.
+- A baixa genérica passou a rejeitar compras no Crédito; somente o fluxo de
+  pagamento da fatura pode liquidá-las.
+- A competência previamente calculada de cada parcela é preservada. Duplicações
+  e clonagens de Crédito não copiam a data da compra original para uma nova
+  obrigação futura.
+- Integrações externas normalizam competência antes da deduplicação, evitando
+  que a mesma compra seja procurada na competência errada.
+
+- Novas transações: Crédito inicia como Pendente; PIX e Débito iniciam como Pago,
+  com opção explícita de alterar para Pendente. Dinheiro e Outro preservam a
+  escolha manual com Pendente como padrão.
+
 - Filtro de tipo de transação no Mobile para visualizar Todos, Receitas ou
   Despesas, combinável com os filtros de status, categoria e forma de
   pagamento. Os indicadores financeiros permanecem independentes desse filtro.

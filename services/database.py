@@ -37,6 +37,15 @@ def excluir_divida_informal(id_divida):
 # TRANSAÇÕES
 # =========================
 
+def restaurar_backup_transacoes(dados):
+    """Executa restauração atômica somente quando transacoes está vazia."""
+    resposta = supabase.rpc(
+        "restaurar_backup_transacoes",
+        {"p_registros": dados},
+    ).execute()
+    return int(resposta.data)
+
+
 def inserir_dados(dados):
     supabase.table("transacoes").insert(dados).execute()
 
@@ -195,7 +204,9 @@ def atualizar_status_multiplos(ids, status):
     supabase.table("transacoes").update({"status": status}).in_("id", ids).execute()
 
 
-def liquidar_transacoes(ids, data_liquidacao, dados_adicionais=None):
+def liquidar_transacoes(
+    ids, data_liquidacao, dados_adicionais=None, *, permitir_credito=False
+):
     """Liquida o lote em uma única transação PostgreSQL via RPC.
 
     A função SQL bloqueia e valida todos os registros antes da atualização.
@@ -208,6 +219,7 @@ def liquidar_transacoes(ids, data_liquidacao, dados_adicionais=None):
             "p_ids": list(ids),
             "p_data_liquidacao": data_liquidacao,
             "p_atualizacoes": dados_adicionais or {},
+            "p_permitir_credito": permitir_credito,
         },
     ).execute()
     return resposta.data or []

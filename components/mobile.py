@@ -26,7 +26,11 @@ from services.financial_service import (
     calcular_posicao_configurada,
     referencia_da_competencia,
 )
-from services.transaction_service import MESES_ORDEM, carregar_dados
+from services.transaction_service import (
+    MESES_ORDEM,
+    carregar_dados,
+    carregar_historico_completo,
+)
 from utils.formatacao import formatar_real
 
 
@@ -375,6 +379,10 @@ def _render_filters():
         mes_atual = MESES_ORDEM[date.today().month - 1]
         st.session_state.mes_mobile = mes_atual
 
+    # Migra a opção antiga sem quebrar uma sessão que ficou aberta no app.
+    if st.session_state.get("modo_timeline_mobile") == "Timeline":
+        st.session_state["modo_timeline_mobile"] = "Todos"
+
     col_ano, col_mes, col_status = st.columns(3, gap="small")
     with col_ano:
         ano = st.selectbox("Ano", ANOS, key="ano_mobile")
@@ -386,7 +394,11 @@ def _render_filters():
             key="mes_mobile",
         )
     with col_status:
-        status = st.selectbox("Status", STATUS_VIEW, key="status_view_mobile")
+        status = st.selectbox(
+            "Status",
+            STATUS_VIEW,
+            key="modo_timeline_mobile",
+        )
 
     tipo = st.selectbox(
         "Tipo de transação",
@@ -628,8 +640,16 @@ def render_mobile():
     if fluxo_ativo == "Transações":
         render_mobile_transaction_form(ano, mes)
         st.divider()
+        # A Timeline unificada precisa dos dois status no mesmo histórico
+        # para combinar pagos e pendentes pela data de referência correta.
+        df_historico = carregar_historico_completo()
         render_mobile_transaction_list(
-            df_base, mes, status_view=status_view, tipo_view=tipo_view
+            df_base,
+            mes,
+            status_view=status_view,
+            tipo_view=tipo_view,
+            ano=ano,
+            df_historico=df_historico,
         )
     else:
         render_mobile_recurrence_form()

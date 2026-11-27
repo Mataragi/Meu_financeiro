@@ -12,6 +12,9 @@ from utils.status import STATUS_PAGO
     [
         ("1.234,56", 1234.56),
         ("100,00", 100.0),
+        ("100.00", 100.0),
+        ("1.234", 1234.0),
+        (100.0, 100.0),
     ],
 )
 def test_tratar_valor_brasileiro(valor, esperado):
@@ -51,6 +54,41 @@ def test_processar_extrato_identifica_entradas_saidas_e_ignora_linhas_vazias():
             "data_liquidacao": "2026-04-02",
         },
     ]
+
+
+def test_processar_extrato_localiza_colunas_por_nome_independente_da_ordem():
+    df = pd.DataFrame(
+        [
+            ["1.234,56", "01/04/2026", "Mercado", "0,00"],
+            ["0,00", "02/04/2026", "Salário", "100.00"],
+        ],
+        columns=["Saída", "Data", "Descrição", "Entrada"],
+    )
+
+    registros = processar_extrato(df)
+
+    assert [(item["descricao"], item["valor"], item["tipo"]) for item in registros] == [
+        ("Mercado", 1234.56, "Despesa"),
+        ("Salário", 100.0, "Receita"),
+    ]
+
+
+def test_processar_extrato_rejeita_layout_nomeado_sem_colunas_essenciais():
+    df = pd.DataFrame(
+        [["01/04/2026", "Mercado", "100,00"]],
+        columns=["Data", "Descrição", "Valor"],
+    )
+
+    with pytest.raises(ValueError, match="Layout do extrato não reconhecido"):
+        processar_extrato(df)
+
+
+def test_processar_extrato_ignora_linha_com_entrada_e_saida_simultaneas():
+    df = pd.DataFrame(
+        [["01/04/2026", "Linha ambígua", "", "100,00", "50,00"]],
+    )
+
+    assert processar_extrato(df) == []
 
 
 def test_processar_extrato_ignora_linha_invalida_sem_interromper_processamento():
