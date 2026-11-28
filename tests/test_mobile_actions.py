@@ -30,13 +30,22 @@ def _dados():
     )
 
 
-def _app_baixa():
+def _app_baixa(dados=None):
     def render(df):
         from components import mobile_actions
 
         mobile_actions._render_baixa(df, "OUTUBRO")
 
-    return AppTest.from_function(render, args=[_dados()])
+    return AppTest.from_function(render, args=[_dados() if dados is None else dados])
+
+
+def _app_fatura(dados=None):
+    def render(df):
+        from components import mobile_actions
+
+        mobile_actions._render_baixa(df, "OUTUBRO")
+
+    return AppTest.from_function(render, args=[_dados() if dados is None else dados])
 
 
 def test_baixa_mobile_envia_data_efetiva_para_lote(monkeypatch):
@@ -64,6 +73,7 @@ def test_pagamento_fatura_credito_usa_servico_especifico(monkeypatch):
     app = _app_baixa().run()
     assert any(metric.label == "Compras pendentes" and metric.value == "1" for metric in app.metric)
     assert any(metric.label == "Total da fatura" and "350" in metric.value for metric in app.metric)
+    assert any("Pagar fatura do cartão" in item.value for item in app.markdown)
     app.button[1].click().run()
 
     pagar_fatura.assert_called_once_with([202], date.today())
@@ -76,12 +86,7 @@ def test_fatura_nao_pode_ser_paga_com_compra_sem_valor(monkeypatch):
     dados = _dados()
     dados.loc[dados["id"] == 202, "valor"] = float("nan")
 
-    def render(df):
-        from components import mobile_actions
-
-        mobile_actions._render_baixa(df, "OUTUBRO")
-
-    app = AppTest.from_function(render, args=[dados]).run()
+    app = _app_baixa(dados).run()
 
     assert any("sem valor informado" in item.value for item in app.warning)
     assert not any("Confirmar pagamento da fatura" in item.label for item in app.button)
@@ -101,3 +106,15 @@ def test_falha_da_rpc_exibe_feedback_sem_anunciar_sucesso(monkeypatch):
 
     assert any("Não foi possível concluir" in item.value for item in app.error)
     assert not any("liquidado(s)." in item.value for item in app.success)
+
+
+def test_fatura_nao_aparece_sem_compra_de_credito_pendente():
+    dados = _dados()
+    dados.loc[dados["id"] == 202, "status"] = "Pago"
+
+    app = _app_baixa(dados).run()
+
+    assert not app.metric
+    assert not any(
+        "Confirmar pagamento da fatura" in button.label for button in app.button
+    )

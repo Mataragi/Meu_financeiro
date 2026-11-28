@@ -40,7 +40,6 @@ def _render_baixa(df_base, mes):
         df_pendentes = df_base[df_base["status"] == STATUS_PENDENTE].copy()
         if df_pendentes.empty:
             st.info("Nenhuma pendência encontrada.")
-            return
 
         formas = (
             df_pendentes["forma_pagamento"].fillna("")
@@ -50,90 +49,115 @@ def _render_baixa(df_base, mes):
         credito = formas.astype(str).str.strip().str.casefold().isin(
             {"crédito", "credito"}
         )
-        tipos = (
-            df_pendentes["tipo"]
-            if "tipo" in df_pendentes.columns
-            else pd.Series(TIPO_DESPESA, index=df_pendentes.index)
-        )
-        despesas_credito = df_pendentes[credito & (tipos == TIPO_DESPESA)].copy()
         demais_pendencias = df_pendentes[~credito].copy()
 
-        if "valor" in demais_pendencias.columns:
-            sem_valor = demais_pendencias["valor"].isna().sum()
-            demais_pendencias = demais_pendencias[demais_pendencias["valor"].notna()]
-            if sem_valor:
-                st.info("Transações sem valor não podem ser marcadas como pagas.")
-
         if not demais_pendencias.empty:
-            st.markdown("**Baixa individual ou em lote**")
-            opcoes = _opcoes_registros(demais_pendencias)
-            selecionados = st.multiselect(
-                "Selecionar pendentes",
-                list(opcoes.keys()),
-                key="selecionados_baixa_mobile",
-            )
-            ids = [opcoes[item].get("id") for item in selecionados]
-            data_liquidacao = st.date_input(
-                "Data efetiva do pagamento",
-                value=date.today(),
-                format="DD/MM/YYYY",
-                key="data_liquidacao_mobile",
-            )
-            if st.button("✅ Confirmar baixa", use_container_width=True):
-                if ids:
-                    if executar_liquidacao(
-                        lambda: dar_baixa_multiplos(ids, data_liquidacao),
-                        f"{len(ids)} registro(s) liquidado(s).",
-                    ):
-                        st.rerun()
-                else:
-                    st.warning("Selecione pelo menos um registro.")
+            if "valor" in demais_pendencias.columns:
+                sem_valor = demais_pendencias["valor"].isna().sum()
+                demais_pendencias = demais_pendencias[demais_pendencias["valor"].notna()]
+                if sem_valor:
+                    st.info("Transações sem valor não podem ser marcadas como pagas.")
 
-        if not despesas_credito.empty:
-            st.divider()
-            st.markdown("**💳 Pagar fatura de Crédito**")
-            valores = pd.to_numeric(despesas_credito["valor"], errors="coerce")
-            sem_valor = valores.isna().sum()
-            despesas_credito = despesas_credito[valores.notna()].copy()
-            despesas_credito["valor"] = valores[valores.notna()]
-            if sem_valor:
-                st.warning(
-                    "Não é possível pagar a fatura enquanto houver compra de Crédito "
-                    "sem valor informado. Corrija os lançamentos primeiro."
+            if not demais_pendencias.empty:
+                st.markdown("**Baixa individual ou em lote**")
+                opcoes = _opcoes_registros(demais_pendencias)
+                selecionados = st.multiselect(
+                    "Selecionar pendentes",
+                    list(opcoes.keys()),
+                    key="selecionados_baixa_mobile",
                 )
-
-            if despesas_credito.empty:
-                st.info("Não há compras de Crédito com valor para liquidar.")
-            elif sem_valor:
-                st.metric("Compras pendentes", len(despesas_credito) + int(sem_valor))
-                st.metric(
-                    "Subtotal identificado",
-                    formatar_valor_exibicao(float(despesas_credito["valor"].sum())),
-                )
-            else:
-                total_fatura = float(despesas_credito["valor"].sum())
-                st.metric("Compras pendentes", len(despesas_credito))
-                st.metric("Total da fatura", formatar_valor_exibicao(total_fatura))
-                st.caption(
-                    "A baixa atualiza as compras existentes. Nenhuma nova despesa será criada."
-                )
-                data_fatura = st.date_input(
-                    "Data efetiva do pagamento da fatura",
+                ids = [opcoes[item].get("id") for item in selecionados]
+                data_liquidacao = st.date_input(
+                    "Data efetiva do pagamento",
                     value=date.today(),
                     format="DD/MM/YYYY",
-                    key="data_liquidacao_fatura_mobile",
+                    key="data_liquidacao_mobile",
                 )
-                if st.button(
-                    "💳 Confirmar pagamento da fatura",
-                    use_container_width=True,
-                ):
-                    ids_fatura = despesas_credito["id"].tolist()
-                    if ids_fatura:
+                if st.button("✅ Confirmar baixa", use_container_width=True):
+                    if ids:
                         if executar_liquidacao(
-                            lambda: liquidar_fatura_cartao(ids_fatura, data_fatura),
-                            f"Fatura liquidada: {len(ids_fatura)} compra(s).",
+                            lambda: dar_baixa_multiplos(ids, data_liquidacao),
+                            f"{len(ids)} registro(s) liquidado(s).",
                         ):
                             st.rerun()
+                    else:
+                        st.warning("Selecione pelo menos um registro.")
+
+        render_mobile_invoice_payment(df_base, mes)
+
+
+def render_mobile_invoice_payment(df_base, mes):
+    """Exibe o pagamento da fatura dentro do expander de baixa do Mobile."""
+    if mes == "Selecione" or df_base.empty:
+        return
+
+    status = (
+        df_base["status"]
+        if "status" in df_base.columns
+        else pd.Series("", index=df_base.index)
+    )
+    pendentes = df_base[status == STATUS_PENDENTE].copy()
+    formas = (
+        pendentes["forma_pagamento"].fillna("")
+        if "forma_pagamento" in pendentes.columns
+        else pd.Series("", index=pendentes.index)
+    )
+    credito = formas.astype(str).str.strip().str.casefold().isin({"crédito", "credito"})
+    tipos = (
+        pendentes["tipo"]
+        if "tipo" in pendentes.columns
+        else pd.Series(TIPO_DESPESA, index=pendentes.index)
+    )
+    despesas_credito = pendentes[credito & (tipos == TIPO_DESPESA)].copy()
+    if despesas_credito.empty:
+        return
+
+    st.divider()
+    st.markdown("**💳 Pagar fatura do cartão**")
+    valores = pd.to_numeric(despesas_credito["valor"], errors="coerce")
+    sem_valor = int(valores.isna().sum())
+    despesas_credito = despesas_credito[valores.notna()].copy()
+    despesas_credito["valor"] = valores[valores.notna()]
+
+    if sem_valor:
+        st.warning(
+            "Não é possível pagar a fatura enquanto houver compra de Crédito "
+            "sem valor informado. Corrija os lançamentos primeiro."
+        )
+
+    if despesas_credito.empty:
+        st.info("Não há compras de Crédito com valor para liquidar.")
+    elif sem_valor:
+        st.metric("Compras pendentes", len(despesas_credito) + sem_valor)
+        st.metric(
+            "Subtotal identificado",
+            formatar_valor_exibicao(float(despesas_credito["valor"].sum())),
+        )
+    else:
+        total_fatura = float(despesas_credito["valor"].sum())
+        st.metric("Compras pendentes", len(despesas_credito))
+        st.metric("Total da fatura", formatar_valor_exibicao(total_fatura))
+        st.caption(
+            f"Competência: {mes}. O pagamento atualiza as compras existentes, "
+            "sem criar uma nova despesa."
+        )
+        data_fatura = st.date_input(
+            "Data efetiva do pagamento da fatura",
+            value=date.today(),
+            format="DD/MM/YYYY",
+            key="data_liquidacao_fatura_mobile",
+        )
+        if st.button(
+            "💳 Confirmar pagamento da fatura",
+            use_container_width=True,
+            key="confirmar_pagamento_fatura_mobile",
+        ):
+            ids_fatura = despesas_credito["id"].tolist()
+            if ids_fatura and executar_liquidacao(
+                lambda: liquidar_fatura_cartao(ids_fatura, data_fatura),
+                f"Fatura liquidada: {len(ids_fatura)} compra(s).",
+            ):
+                st.rerun()
 
 
 def _render_exclusao(df_base, mes):

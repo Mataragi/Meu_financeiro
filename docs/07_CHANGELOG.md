@@ -12,6 +12,8 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 
 ## Added
 
+- Ação de pagamento da fatura de Crédito integrada ao menu lateral Mobile
+  **Ações > Dar baixa**, junto à baixa individual/em lote.
 - DEC-030, DEC-031 e DEC-032: contratos de backup de transações, ciclo de vida
   do importador CSV legado e validação de liquidação no PostgreSQL.
 - Migração 20261127190000_enforce_credit_invoice_settlement.sql: RPC de

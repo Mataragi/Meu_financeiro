@@ -203,8 +203,11 @@ o dinheiro entrou ou saiu. O fluxo oficial grava `status = Pago` e
 `data_liquidacao`.
 
 A baixa em lote permanece disponível separadamente das ações individuais.
-Compras de Crédito são liquidadas pela ação de pagamento da fatura, que atualiza
-os lançamentos existentes e não cria uma segunda despesa.
+Compras de Crédito são liquidadas pela ação de pagamento da fatura, agrupada
+com a baixa individual ou em lote dentro do menu lateral **Ações > Dar baixa**.
+Quando existem compras pendentes na competência selecionada, a ação apresenta
+quantidade, total e data efetiva, atualiza os lançamentos existentes e não cria
+uma segunda despesa.
 
 ---
 
