@@ -44,3 +44,9 @@ def test_medir_execucao_preserva_clear_do_cache():
     instrumentada.clear()
 
     assert chamadas == ["clear"]
+
+
+def test_logger_de_performance_habilita_nivel_info():
+    from services.performance import LOGGER
+
+    assert LOGGER.level == logging.INFO
