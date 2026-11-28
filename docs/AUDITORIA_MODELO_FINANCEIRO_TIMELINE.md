@@ -166,14 +166,17 @@ essa regra.
 mantendo a exceção controlada de restauração histórica e sem quebrar registros
 legados.
 
-### RISCO-04 — Formulário legado Desktop
+### RISCO-04 — Código legado da antiga interface Desktop
 
-`components/sidebar.py` ainda contém um cadastro antigo que pode selecionar
-Pago sem coletar `data_liquidacao`; a validação estrita de novas inserções
-rejeita esse estado. A interface Mobile principal coleta a data efetiva.
+`components/sidebar.py` ainda contém um formulário antigo que pode selecionar
+Pago sem coletar `data_liquidacao`. Esse componente não é carregado pelo
+entrypoint atual: `app.py` inicializa exclusivamente `render_mobile()`, que
+coleta a data efetiva no fluxo de baixa.
 
-**Próxima etapa:** remover ou alinhar a tela antiga com o fluxo oficial, após
-confirmar se ainda há dependências do Desktop.
+O formulário antigo não representa um risco operacional no fluxo ativo enquanto
+permanecer fora do entrypoint. Deve ser tratado como código legado e não deve
+receber novas funcionalidades. Uma eventual remoção exige verificar dependências
+antes de excluir arquivos ou funções compartilhadas.
 
 ### RISCO-05 — Alterar a data da compra no Crédito
 
@@ -244,8 +247,8 @@ as regras de criação, pagamento de fatura, edição da data de compra e
 compatibilidade de backup/importação.
 
 **Etapa 4 — Auditoria geral dos demais módulos:** revisar indicadores,
-parcelamentos, recorrências, importação, backup e fluxo antigo Desktop,
-alinhando documentação técnica e contratos de serviço.
+parcelamentos, recorrências, importação, backup e componentes legados não
+integrados, alinhando documentação técnica e contratos de serviço.
 
 ---
 

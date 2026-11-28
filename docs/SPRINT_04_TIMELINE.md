@@ -112,12 +112,16 @@ Nenhuma linha foi atualizada.
 
 ## Validação visual manual pendente
 
+A validação visual deve ser realizada na interface Mobile, única interface
+ativa e suportada pelo app.py. A antiga interface Desktop não integra mais
+a aplicação atual.
+
 - Novembro/2026: confirmar os 111 pagamentos legados no grupo sem data de liquidação; 77 deles são Crédito.
 - Compra de outubro liquidada em novembro: confirmar que aparece em novembro
   quando `data_liquidacao` estiver preenchida.
 - Confirmar que outubro continua mostrando a data real da compra em detalhes,
   sem confundi-la com data de pagamento.
-- Conferir `Todos`, `Pagos`, `Pendentes` e `Mês = TODOS` no celular e desktop.
+- Conferir `Todos`, `Pagos`, `Pendentes` e `Mês = TODOS` na interface Mobile.
 - Confirmar gráfico por competência com status, categoria, forma e busca.
 - Conferir recorrências, parcelamentos e ações de edição/baixa nos cartões.
 

@@ -542,7 +542,12 @@ sistema e valida o lote inteiro antes de persistir. Consulte DEC-033.
 
 ## Status
 
-🟢 Principal
+🟢 Única interface ativa e suportada
+
+## Situação atual
+
+O entrypoint `app.py` inicializa exclusivamente `render_mobile()`. A aplicação
+em uso e evolução funcional é a Mobile.
 
 ## Objetivo
 
@@ -595,13 +600,17 @@ O usuário deve conseguir registrar uma movimentação em poucos segundos e visu
 
 ## Status
 
-🟡 Descontinuada como interface principal
+🔴 Descontinuada e não integrada à aplicação atual
 
-## Situação Atual
+## Situação atual
 
-A aplicação principal utiliza a experiência Mobile.
+Não existe uma interface Desktop ativa ou suportada. O entrypoint `app.py`
+carrega exclusivamente a interface Mobile. Componentes e formulários antigos
+do Desktop ainda podem permanecer no repositório como código legado, mas não
+fazem parte do fluxo atual da aplicação e não devem receber novas funcionalidades.
 
-O código histórico do Desktop será removido ou reaproveitado somente quando isso puder ser feito sem risco para funcionalidades compartilhadas.
+Qualquer remoção desse código legado deve ser feita separadamente, após
+verificação de dependências, sem alterar os fluxos Mobile em funcionamento.
 
 ---
 
@@ -701,7 +710,7 @@ A migração para Flutter será realizada futuramente como evolução da interfa
 
 Atualmente nenhuma funcionalidade de negócio foi oficialmente removida.
 
-A interface Desktop deixou de ser a interface principal e sua remoção completa dependerá da verificação de dependências compartilhadas.
+A interface Desktop está descontinuada e não é carregada pelo entrypoint atual. O código legado remanescente não representa uma segunda interface suportada.
 
 Caso uma funcionalidade seja oficialmente removida, este documento deverá registrar:
 

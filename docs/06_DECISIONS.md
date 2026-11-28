@@ -77,7 +77,7 @@ Toda nova funcionalidade deverá justificar claramente seu valor. O objetivo é 
 ## DEC-003
 ### Interface Mobile será a principal interface do projeto.
 
-A evolução do sistema será baseada na experiência Mobile, que é a principal forma de uso do Financeiro Pro.
+A evolução do sistema será baseada exclusivamente na experiência Mobile. O entrypoint app.py inicializa render_mobile(); a antiga interface Desktop não é integrada nem suportada. Componentes Desktop remanescentes são código legado e não devem receber novas funcionalidades.
 
 ---
 

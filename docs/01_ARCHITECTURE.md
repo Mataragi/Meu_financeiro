@@ -473,7 +473,7 @@ Pontos em evolução:
 
 - Dashboard ainda realiza algumas operações diretamente.
 
-- Existem regras duplicadas entre interfaces.
+- Permanecem componentes de interface legados fora do entrypoint Mobile; não devem ser tratados como uma segunda interface ativa.
 
 Esses pontos serão tratados gradualmente.
 

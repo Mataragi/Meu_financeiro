@@ -203,7 +203,9 @@ Melhor experiência para o usuário.
 
 ### Consequências
 
-A tendência é evoluir para uma interface responsiva única.
+O produto mantém uma única interface ativa: Mobile. A interface Desktop antiga
+não é integrada ao entrypoint e não faz parte da superfície suportada. Código
+Desktop remanescente deve ser tratado como legado, sem criar novos fluxos.
 
 ---
 

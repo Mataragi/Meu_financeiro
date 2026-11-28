@@ -23,7 +23,7 @@ Contrato vigente: DEC-029, complementar às decisões DEC-019 e DEC-028.
 | Inserção comum | Podia receber Crédito como Pago se viesse com data de liquidação válida | Novo normalizador força Pendente e rejeita data_liquidacao no cadastro |
 | CSV bancário | Parser importa movimentos de extrato bancário e usa a data do extrato como operação e liquidação | Mantido. Não é importação de fatura de cartão |
 | Restauração de backup | Fluxo controlado já preservava registros históricos pagos | Mantido separado para preservar status, competência e datas de origem |
-| UI Desktop antiga | app.py inicializa render_mobile; components/sidebar.py não é importado pelo entrypoint atual | Não alterado; evitar refatorar fluxo legado fora de uso |
+| UI Desktop antiga | Componente legado, não integrado ao app.py; somente render_mobile é inicializado | Fora do fluxo ativo; não adicionar funcionalidades nem refatorar sem necessidade |
 
 ## 3. Implementação
 
