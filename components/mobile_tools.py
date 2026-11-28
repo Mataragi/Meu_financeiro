@@ -15,23 +15,44 @@ def render_mobile_tools():
             "O CSV inclui somente lançamentos da tabela de transações. "
             "Dívidas informais, regras de recorrência e saldo inicial não são incluídos."
         )
-        try:
-            backup = gerar_backup_transacoes()
-        except Exception:
-            st.error(
-                "Não foi possível gerar o backup. Verifique a conexão e se o "
-                "contrato de exportação está atualizado com o banco de dados."
-            )
+        preparar_backup = st.button(
+            "📦 Gerar backup",
+            key="preparar_backup_mobile",
+            use_container_width=True,
+        )
+
+        # O backup é uma operação explícita. O expander executa seu conteúdo
+        # em todo rerun, mesmo fechado; portanto, nunca gerar o CSV durante
+        # a simples renderização da barra lateral.
+        if not preparar_backup:
+            st.session_state.pop("backup_transacoes_preparado_mobile", None)
         else:
-            if backup:
-                st.download_button(
-                    "📥 Baixar backup",
-                    backup,
-                    "backup_financeiro_pro_v1.csv",
-                    use_container_width=True,
+            try:
+                backup = gerar_backup_transacoes()
+            except Exception:
+                st.error(
+                    "Não foi possível gerar o backup. Verifique a conexão e se o "
+                    "contrato de exportação está atualizado com o banco de dados."
                 )
+                st.session_state.pop("backup_transacoes_preparado_mobile", None)
             else:
-                st.info("Nenhum dado disponível para gerar backup.")
+                if backup:
+                    st.session_state["backup_transacoes_preparado_mobile"] = backup
+                    st.success("Backup preparado. Faça o download abaixo.")
+                else:
+                    st.session_state.pop("backup_transacoes_preparado_mobile", None)
+                    st.info("Nenhum dado disponível para gerar backup.")
+
+        backup_preparado = st.session_state.get("backup_transacoes_preparado_mobile")
+        if backup_preparado:
+            st.download_button(
+                "📥 Baixar backup",
+                backup_preparado,
+                "backup_financeiro_pro_v1.csv",
+                use_container_width=True,
+                on_click="ignore",
+                key="baixar_backup_preparado_mobile",
+            )
 
         st.divider()
         st.subheader("♻️ Restaurar backup de transações")

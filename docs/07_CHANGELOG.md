@@ -57,6 +57,9 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 
 ## Changed
 
+- Nova Transação e a Timeline passaram a usar `st.fragment` para que interações locais não reconstruam métricas, recorrências e barra lateral; gravações bem-sucedidas continuam provocando atualização completa.
+- A geração do backup foi movida para uma ação explícita. A barra lateral não consulta mais o histórico completo nem serializa o CSV em cada rerun.
+- O download do backup usa `on_click="ignore"` e o snapshot preparado é descartado no próximo rerun, evitando manter um arquivo desatualizado após outras interações.
 - Documentação alinhada ao estado atual da aplicação: somente a interface Mobile é ativa e suportada. O entrypoint app.py não integra a antiga interface Desktop; componentes remanescentes são identificados como código legado.
 - A listagem Mobile passou a oferecer os filtros `Todos`, `Pendentes` e
   `Pagos` em uma única Timeline cronológica.

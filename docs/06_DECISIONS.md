@@ -966,6 +966,25 @@ O módulo é separado do fluxo financeiro principal. A separação de tabelas n�
 
 ---
 
+---
+
+## DEC-034
+### Interações de transações devem usar limites de execução independentes na interface Mobile.
+
+**Status:** decisão vigente e implementada; validação manual em produção pendente.
+
+- O formulário de Nova Transação e a Timeline com seus filtros e ações individuais são limites de execução independentes por meio de `st.fragment`.
+- Interações dentro desses componentes devem reexecutar somente o fragmento correspondente, sem reconstruir indicadores, sincronização de recorrências e barra lateral.
+- Operações que persistem mudanças financeiras continuam solicitando um rerun completo após o sucesso, para atualizar histórico, indicadores e caches.
+- Services, regras financeiras, persistência e contrato de dados permanecem independentes de Streamlit.
+- A geração de backup é uma operação explícita do usuário; não deve ocorrer durante a renderização da barra lateral.
+
+#### Justificativa
+
+A medição de produção mostrou que o rerun completo levava aproximadamente 1,8 a 4,1 segundos, enquanto o formulário de Nova Transação levava menos de 16 ms. O atraso estava principalmente no trabalho executado novamente ao redor da interação. Limites de execução locais reduzem esse trabalho sem alterar o domínio financeiro.
+
+---
+
 # 6. Decisões Futuras
 
 Algumas decisões ainda dependem da evolução do projeto:

@@ -279,6 +279,7 @@ def _render_preview_parcelas(previsao):
     st.markdown(html, unsafe_allow_html=True)
 
 
+@st.fragment
 @medir_execucao("ui.formulario_transacao")
 def render_mobile_transaction_form(ano, mes):
     if "show_form" not in st.session_state:
@@ -854,6 +855,7 @@ def _render_category_expense_chart(df_lista, categoria_view):
     st.altair_chart(grafico, use_container_width=True)
 
 
+@st.fragment
 @medir_execucao("ui.timeline_renderizar")
 def render_mobile_transaction_list(
     df_base,
