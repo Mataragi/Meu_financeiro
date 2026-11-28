@@ -9,6 +9,8 @@ from time import perf_counter
 
 
 LOGGER = logging.getLogger("financeiro_pro.performance")
+# Streamlit Cloud pode iniciar o logging em WARNING; force INFO neste logger.
+LOGGER.setLevel(logging.INFO)
 
 
 def medir_execucao(nome):
