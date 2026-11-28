@@ -22,7 +22,7 @@
 
 ### 2.1 Liquidação no PostgreSQL
 
-- Criada a migration 20261127190000_enforce_credit_invoice_settlement.sql.
+- Criada a migration 20261128143239_enforce_credit_invoice_settlement.sql.
 - A RPC liquidar_transacoes recebe p_permitir_credito, falso por padrão.
 - Baixa comum rejeita registros já identificados como Crédito e também rejeita a conversão para Crédito dentro do payload de baixa.
 - Pagamento de fatura habilita explicitamente o modo especializado.
@@ -55,12 +55,19 @@ O parser ainda não fornece relatório de linhas descartadas nem deduplicação 
 - Lotes são validados integralmente antes da escrita.
 - A interface apresenta erros de domínio sem interromper a execução.
 
-### 2.5 Backup e restauração
+### 2.5 Permissões da função auxiliar de RLS
+
+- A migration 20261128143504_restrict_rls_auto_enable_execution.sql removeu a execução direta de rls_auto_enable() para PUBLIC, anon, authenticated e service_role.
+- A função permanece associada ao event trigger PostgreSQL e executável pelo proprietário postgres.
+- O alerta do Security Advisor sobre execução pública de função SECURITY DEFINER foi eliminado.
+
+### 2.6 Backup e restauração
 
 - A restauração exige que transacoes esteja vazia por meio de RPC atômica no PostgreSQL. A função bloqueia a tabela, verifica a condição e insere o lote na mesma transação, serializando tentativas concorrentes.
 - A tentativa de restaurar sobre uma tabela ocupada é recusada antes de qualquer INSERT.
 - Ocorrências recorrentes retornam como registros históricos independentes, sem referências a regras que não acompanham o CSV.
 - A interface informa que o arquivo contém somente transações e não inclui dívidas, regras de recorrência ou saldo inicial.
+- O endurecimento posterior do contrato de backup está registrado no documento SPRINT_07_BACKUP_RESTORATION_HARDENING.md.
 
 ## 3. Caminhos de interface confirmados
 
@@ -93,7 +100,7 @@ O parser ainda não fornece relatório de linhas descartadas nem deduplicação 
 
 ## 6. Pontos ainda planejados
 
-- Reativar importação CSV somente com prévia, relatório por linha, seleção e deduplicação persistente.
+- Importação CSV inteligente adiada, sem prioridade definida. O parser legado permanece isolado e fora da interface Mobile; qualquer retomada exige prévia, relatório por linha, seleção e deduplicação persistente.
 - Desenvolver backup integral com transações, dívidas, regras de recorrência e saldo inicial.
 - Definir uma experiência de merge/reconciliação de backup sem falsos positivos para transações legítimas idênticas.
 

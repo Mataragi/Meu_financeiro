@@ -12,12 +12,19 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 
 ## Added
 
+- Backup de transações CSV versão 1 com UUID, contagem declarada e checksum SHA-256 para detectar arquivos incompletos, misturados ou alterados.
+- Leitura de backup sem inferência automática de tipos, validação integral de colunas e preservação de formas de pagamento legadas.
+- Compatibilidade de restauração com CSVs legados sem metadados de versão, mantendo validação estrita de campos conhecidos.
+
 - Ação de pagamento da fatura de Crédito integrada ao menu lateral Mobile
   **Ações > Dar baixa**, junto à baixa individual/em lote.
 - DEC-030, DEC-031 e DEC-032: contratos de backup de transações, ciclo de vida
   do importador CSV legado e validação de liquidação no PostgreSQL.
-- Migração 20261127190000_enforce_credit_invoice_settlement.sql: RPC de
+- Migração 20261128143203_restrict_data_api_access.sql: remove privilégios diretos dos papéis públicos e da Data API nas tabelas financeiras.
+- Migração 20261128143239_enforce_credit_invoice_settlement.sql: RPC de
   liquidação com modo explícito para pagamento de fatura de Crédito.
+- Migração 20261128143504_restrict_rls_auto_enable_execution.sql: remove a
+  execução direta da função auxiliar de RLS pelos papéis da Data API.
 - Parser de extratos endurecido: identificação de colunas pelo nome, suporte a
   ordem variável e tratamento de valores numéricos e brasileiros.
 - DEC-029 e docs/SPRINT_05_INVARIANTES_CREDITO.md: contrato único para
@@ -42,6 +49,11 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 - Consulta somente de leitura identificou 697 pagamentos legados sem
   `data_liquidacao` em 2026 (R$ 139.121,64); consulta detalhada documentada em
   `scripts/audit_legacy_liquidations.sql`, sem atualização de dados.
+
+## Fixed
+
+- Campos opcionais vazios no CSV são normalizados para valores nulos; vencimento e campos de parcelamento são validados e convertidos para inteiros antes da RPC.
+- A restauração preserva formas de pagamento textuais históricas fora do catálogo atual, evitando a falha de todo o lote por evolução das opções do app.
 
 ## Changed
 

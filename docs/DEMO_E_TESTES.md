@@ -70,8 +70,10 @@ O schema é reconstruído em ordem sequencial:
    liquidação e configuração de disponibilidade.
 5. `20261114182518_atomic_batch_liquidation.sql`: RPC transacional para
    liquidação em lote.
-6. `20261121015204_restrict_data_api_access.sql`: RLS e privilégios finais,
+6. `20261128143203_restrict_data_api_access.sql`: RLS e privilégios finais,
    limitando o acesso da Data API ao backend `service_role`.
+7. 20261128143239_enforce_credit_invoice_settlement.sql: instala a RPC especializada para pagamento da fatura e restauração segura do backup.
+8. 20261128143504_restrict_rls_auto_enable_execution.sql: restringe a execução direta da função auxiliar de RLS.
 
 No ambiente local, `auto_expose_new_tables = false` evita conceder privilégios
 automaticamente a tabelas novas. Em qualquer migration futura no schema
@@ -83,6 +85,7 @@ A primeira migration é um baseline para instalações novas. Ela foi reconstru�
 a partir do catálogo do banco atual, sem copiar linhas. Não aplique esse
 baseline sobre um banco existente: ele cria as tabelas-base. A sequência
 completa é destinada a banco vazio, como o novo projeto demo e o ambiente local.
+No projeto de produção já existente, o baseline 20260801000000 não está no histórico remoto. Não execute supabase db push nesse projeto até reconciliar essa versão no histórico com migration repair. As migrations incrementais aplicadas em 2026-11-28 já estão alinhadas por timestamp.
 
 ### Desenvolvimento local
 

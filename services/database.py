@@ -103,13 +103,6 @@ def atualizar_recorrencia(id_recorrencia, dados):
     return res.data[0] if res.data else None
 
 
-def gerar_backup_transacoes():
-    dados = carregar_historico_completo()
-    if dados.empty:
-        return None
-    return dados.to_csv(index=False).encode("utf-8")
-
-
 def carregar_dados(mes, ano=None):
     query = supabase.table("transacoes").select("*")
 

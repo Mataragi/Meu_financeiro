@@ -887,6 +887,12 @@ Não exige alteração de schema ou migração. A competência só é recalculad
 - A verificação de tabela vazia e a inserção do lote ocorrem na mesma função/transação PostgreSQL, com lock que serializa restaurações concorrentes.
 - Ocorrências recorrentes exportadas são restauradas como transações históricas independentes, sem recorrencia_id ou competencia_ocorrencia, pois o CSV não contém as regras de origem.
 - Grupos de parcelamento e dados financeiros continuam preservados quando presentes no arquivo.
+- O formato novo é CSV UTF-8 versão 1, com UUID por arquivo, contagem declarada e checksum SHA-256 calculado sobre o cabeçalho e o conteúdo canônicos.
+- A leitura não faz inferência automática de tipos. Campos opcionais vazios tornam-se valores nulos; campos inteiros são validados e convertidos antes da RPC.
+- Versão, UUID do arquivo, quantidade declarada, checksum e IDs de origem únicos são verificados antes de qualquer escrita.
+- CSVs legados sem metadados de versão continuam aceitos se usarem somente colunas conhecidas e contiverem os campos obrigatórios.
+- Formas de pagamento legadas fora do catálogo atual são preservadas como texto original durante a restauração; aliases conhecidos continuam sendo normalizados.
+- O checksum detecta corrupção/alteração acidental, mas não é uma assinatura digital nem prova a autenticidade do arquivo.
 
 #### Justificativa
 
@@ -929,7 +935,7 @@ A importação escreve em lote e altera indicadores financeiros. Expor novamente
 - A validação SQL reconhece também os aliases históricos Saída/Saida e Cartão/Cartão de Crédito aceitos pelo normalizador da aplicação; não exige reclassificação histórica prévia.
 - O modo especializado não pode alterar forma_pagamento durante a liquidação.
 - A função permanece com EXECUTE concedido somente a service_role.
-- A migração 20261127190000_enforce_credit_invoice_settlement.sql substitui a assinatura anterior de três parâmetros pela assinatura com o parâmetro booleano adicional.
+- A migração 20261128143239_enforce_credit_invoice_settlement.sql substitui a assinatura anterior de três parâmetros pela assinatura com o parâmetro booleano adicional.
 - A migration também instala a função restaurar_backup_transacoes, que recebe o lote JSON, bloqueia a tabela durante a verificação e insere atomicamente o backup.
 - A migração deve ser aplicada antes de publicar uma versão da aplicação que envie p_permitir_credito ou utilize a restauração atualizada.
 

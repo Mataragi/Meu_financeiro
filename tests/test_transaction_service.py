@@ -1409,3 +1409,293 @@ def test_prever_parcelas_distribui_residuo_sem_concentrar_centavos_na_ultima(
 
     assert [item["valor"] for item in previsao] == [1.66, 1.67, 1.67]
     assert round(sum(item["valor"] for item in previsao), 2) == 5.00
+
+
+def test_backup_csv_versionado_faz_round_trip_sem_perder_dados_financeiros(
+    transaction_service,
+):
+    service, repository = transaction_service
+    origem = [
+        {
+            "id": 101,
+            "criado_em": "2026-10-01T10:00:00+00:00",
+            "mes": "OUTUBRO",
+            "descricao": "00001234",
+            "valor": 0.1,
+            "tipo": "Despesa",
+            "status": STATUS_PENDENTE,
+            "ano": 2026,
+            "categoria": None,
+            "parcela_atual": None,
+            "total_parcelas": None,
+            "grupo_parcelamento": None,
+            "vencimento": None,
+            "forma_pagamento": None,
+            "data_transacao": None,
+            "data_liquidacao": None,
+            "recorrencia_id": None,
+            "competencia_ocorrencia": None,
+        },
+        {
+            "id": 102,
+            "criado_em": "2026-10-02T11:30:00+00:00",
+            "mes": "NOVEMBRO",
+            "descricao": "Compra parcelada, com vírgula, e acentuação",
+            "valor": 1234.56,
+            "tipo": "Despesa",
+            "status": STATUS_PAGO,
+            "ano": 2026,
+            "categoria": "Casa",
+            "parcela_atual": 1,
+            "total_parcelas": 3,
+            "grupo_parcelamento": "grupo-backup-123",
+            "vencimento": 10,
+            "forma_pagamento": "Crédito",
+            "data_transacao": "2026-10-03",
+            "data_liquidacao": "2026-11-12",
+            "recorrencia_id": 77,
+            "competencia_ocorrencia": "2026-11-01",
+        },
+    ]
+    repository.carregar_historico_completo = lambda: pd.DataFrame(origem)
+
+    arquivo = service.gerar_backup_transacoes()
+    assert arquivo.startswith(b"backup_format_version,")
+
+    registros = service.validar_backup_csv(arquivo)
+    assert len(registros) == 2
+    assert registros[0]["descricao"] == "00001234"
+    assert registros[0]["valor"] == "0.1"
+    assert registros[0]["categoria"] is None
+    assert registros[0]["vencimento"] is None
+    assert registros[0]["parcela_atual"] is None
+    assert registros[1]["descricao"] == origem[1]["descricao"]
+    assert registros[1]["valor"] == "1234.56"
+    assert registros[1]["parcela_atual"] == 1
+    assert registros[1]["total_parcelas"] == 3
+    assert registros[1]["vencimento"] == 10
+    assert registros[1]["grupo_parcelamento"] == "grupo-backup-123"
+    assert registros[1]["data_transacao"] == "2026-10-03"
+    assert registros[1]["data_liquidacao"] == "2026-11-12"
+    assert "id" not in registros[0]
+    assert "criado_em" not in registros[0]
+    assert "recorrencia_id" not in registros[1]
+    assert "competencia_ocorrencia" not in registros[1]
+
+    assert service.restaurar_backup_historico(registros) == 2
+    assert repository.restauracoes == [registros]
+
+
+def test_backup_csv_legado_sem_versao_continua_compativel(transaction_service):
+    service, _ = transaction_service
+    csv_legado = (
+        "mes,descricao,valor,tipo,status,ano,categoria,vencimento\n"
+        "OUTUBRO,000045,80.00,Saída,Pendente,2025,,10.0\n"
+    )
+
+    registros = service.validar_backup_csv(csv_legado.encode("utf-8"))
+
+    assert registros == [{
+        "mes": "OUTUBRO",
+        "descricao": "000045",
+        "valor": "80.00",
+        "tipo": "Despesa",
+        "status": STATUS_PENDENTE,
+        "ano": 2025,
+        "categoria": None,
+        "vencimento": 10,
+    }]
+
+
+@pytest.mark.parametrize(
+    "conteudo, mensagem",
+    [
+        (b"", "vazio"),
+        (b"mes,descricao\nOUTUBRO,Conta\n", "colunas obrigatórias"),
+        (
+            b"backup_format_version,mes,descricao,valor,tipo,status,ano\n"
+            b"99,OUTUBRO,Conta,10,Despesa,Pendente,2025\n",
+            "Versão de backup não suportada",
+        ),
+        (
+            b"mes,descricao,valor,tipo,status,ano,campo_novo\n"
+            b"OUTUBRO,Conta,10,Despesa,Pendente,2025,x\n",
+            "colunas não reconhecidas",
+        ),
+        (
+            b"mes,descricao,valor,tipo,status,ano\n"
+            b"OUTUBRO,Conta,10,Despesa,Pendente\n",
+            "incompleta",
+        ),
+    ],
+)
+def test_backup_csv_rejeita_arquivo_invalido_sem_persistir(
+    transaction_service, conteudo, mensagem
+):
+    service, repository = transaction_service
+
+    with pytest.raises(ValueError, match=mensagem):
+        service.validar_backup_csv(conteudo)
+
+    assert repository.restauracoes == []
+
+
+def test_backup_csv_rejeita_vencimento_fracionario(transaction_service):
+    service, repository = transaction_service
+    csv_invalido = (
+        "mes,descricao,valor,tipo,status,ano,vencimento\n"
+        "OUTUBRO,Conta,10,Despesa,Pendente,2025,10.5\n"
+    )
+
+    with pytest.raises(ValueError, match="vencimento deve ser um número inteiro"):
+        service.validar_backup_csv(csv_invalido)
+
+    assert repository.restauracoes == []
+
+
+def test_backup_versionado_detecta_alteracao_de_conteudo(transaction_service):
+    service, repository = transaction_service
+    origem = [{
+        "id": 501, "criado_em": "2026-10-01T10:00:00+00:00",
+        "mes": "OUTUBRO", "descricao": "Internet", "valor": 99.9,
+        "tipo": "Despesa", "status": STATUS_PENDENTE, "ano": 2026,
+        "categoria": "Casa", "parcela_atual": None, "total_parcelas": None,
+        "grupo_parcelamento": None, "vencimento": None,
+        "forma_pagamento": "PIX", "data_transacao": "2026-10-01",
+        "data_liquidacao": None, "recorrencia_id": None,
+        "competencia_ocorrencia": None,
+    }]
+    repository.carregar_historico_completo = lambda: pd.DataFrame(origem)
+    arquivo = service.gerar_backup_transacoes()
+    alterado = arquivo.replace(b"99.9", b"199.9", 1)
+
+    with pytest.raises(ValueError, match="integridade do backup"):
+        service.validar_backup_csv(alterado)
+    assert repository.restauracoes == []
+
+
+def test_backup_versionado_detecta_arquivo_truncado(transaction_service):
+    service, repository = transaction_service
+    origem = [{
+        "id": 601, "criado_em": "2026-10-01T10:00:00+00:00",
+        "mes": "OUTUBRO", "descricao": "Luz", "valor": 120,
+        "tipo": "Despesa", "status": STATUS_PENDENTE, "ano": 2026,
+        "categoria": None, "parcela_atual": None, "total_parcelas": None,
+        "grupo_parcelamento": None, "vencimento": None,
+        "forma_pagamento": None, "data_transacao": None,
+        "data_liquidacao": None, "recorrencia_id": None,
+        "competencia_ocorrencia": None,
+    }, {
+        "id": 602, "criado_em": "2026-10-02T10:00:00+00:00",
+        "mes": "OUTUBRO", "descricao": "Água", "valor": 80,
+        "tipo": "Despesa", "status": STATUS_PENDENTE, "ano": 2026,
+        "categoria": None, "parcela_atual": None, "total_parcelas": None,
+        "grupo_parcelamento": None, "vencimento": None,
+        "forma_pagamento": None, "data_transacao": None,
+        "data_liquidacao": None, "recorrencia_id": None,
+        "competencia_ocorrencia": None,
+    }]
+    repository.carregar_historico_completo = lambda: pd.DataFrame(origem)
+    arquivo = service.gerar_backup_transacoes()
+    truncado = b"\n".join(arquivo.splitlines()[:-1]) + b"\n"
+
+    with pytest.raises(ValueError, match="Backup incompleto"):
+        service.validar_backup_csv(truncado)
+    assert repository.restauracoes == []
+
+
+def test_backup_versionado_rejeita_identificadores_duplicados(transaction_service):
+    service, repository = transaction_service
+    origem = [{
+        "id": 701, "criado_em": "2026-10-01T10:00:00+00:00",
+        "mes": "OUTUBRO", "descricao": "Energia", "valor": 100,
+        "tipo": "Despesa", "status": STATUS_PENDENTE, "ano": 2026,
+        "categoria": None, "parcela_atual": None, "total_parcelas": None,
+        "grupo_parcelamento": None, "vencimento": None,
+        "forma_pagamento": None, "data_transacao": None,
+        "data_liquidacao": None, "recorrencia_id": None,
+        "competencia_ocorrencia": None,
+    }]
+    repository.carregar_historico_completo = lambda: pd.DataFrame(origem)
+    arquivo = service.gerar_backup_transacoes()
+    linhas = arquivo.decode("utf-8").splitlines()
+    linhas.append(linhas[1])
+    duplicado = "\n".join(linhas) + "\n"
+
+    # A repetição também viola a contagem declarada; o arquivo nunca chega ao RPC.
+    with pytest.raises(ValueError, match="quantidade de registros"):
+        service.validar_backup_csv(duplicado)
+    assert repository.restauracoes == []
+
+
+@pytest.mark.parametrize(
+    "forma_pagamento",
+    ["Transferência", "Débito automático", "PIX Automático", "Rendimento"],
+)
+def test_restauracao_preserva_formas_de_pagamento_historicas(transaction_service, forma_pagamento):
+    service, repository = transaction_service
+
+    service.restaurar_backup_historico([{
+        "ano": 2026, "mes": "OUTUBRO", "descricao": "Registro legado",
+        "valor": 25, "tipo": "Despesa", "status": STATUS_PENDENTE,
+        "forma_pagamento": forma_pagamento,
+    }])
+
+    assert repository.restauracoes[0][0]["forma_pagamento"] == forma_pagamento
+
+
+def test_backup_exporta_pandas_nat_como_campo_vazio(transaction_service):
+    service, repository = transaction_service
+    origem = [{
+        "id": 801, "criado_em": pd.Timestamp("2026-10-01T10:00:00Z"),
+        "mes": "OUTUBRO", "descricao": "Sem data da compra", "valor": 10.0,
+        "tipo": "Despesa", "status": STATUS_PENDENTE, "ano": 2026,
+        "categoria": None, "parcela_atual": None, "total_parcelas": None,
+        "grupo_parcelamento": None, "vencimento": None,
+        "forma_pagamento": None, "data_transacao": pd.NaT,
+        "data_liquidacao": pd.NaT, "recorrencia_id": None,
+        "competencia_ocorrencia": None,
+    }]
+    repository.carregar_historico_completo = lambda: pd.DataFrame(origem)
+
+    arquivo = service.gerar_backup_transacoes()
+    restaurados = service.validar_backup_csv(arquivo)
+
+    assert restaurados[0]["data_transacao"] is None
+    assert restaurados[0].get("data_liquidacao") is None
+
+
+def test_backup_exporta_pandas_na_como_campo_vazio(transaction_service):
+    service, repository = transaction_service
+    origem = [{
+        "id": 802, "criado_em": pd.Timestamp("2026-10-01T10:00:00Z"),
+        "mes": "OUTUBRO", "descricao": "Sem categoria", "valor": 10.0,
+        "tipo": "Despesa", "status": STATUS_PENDENTE, "ano": 2026,
+        "categoria": pd.NA, "parcela_atual": pd.NA, "total_parcelas": pd.NA,
+        "grupo_parcelamento": pd.NA, "vencimento": pd.NA,
+        "forma_pagamento": pd.NA, "data_transacao": pd.NA,
+        "data_liquidacao": pd.NA, "recorrencia_id": pd.NA,
+        "competencia_ocorrencia": pd.NA,
+    }]
+    repository.carregar_historico_completo = lambda: pd.DataFrame(origem)
+
+    arquivo = service.gerar_backup_transacoes()
+    restaurados = service.validar_backup_csv(arquivo)
+
+    assert restaurados[0]["categoria"] is None
+    assert restaurados[0]["vencimento"] is None
+    assert restaurados[0].get("forma_pagamento") is None
+    assert restaurados[0]["data_transacao"] is None
+
+
+def test_backup_legado_rejeita_id_duplicado(transaction_service):
+    service, repository = transaction_service
+    csv_legado = (
+        "id,mes,descricao,valor,tipo,status,ano\n"
+        "10,OUTUBRO,Conta,10,Despesa,Pendente,2025\n"
+        "10,NOVEMBRO,Outra conta,20,Despesa,Pendente,2025\n"
+    )
+
+    with pytest.raises(ValueError, match="identificadores.*duplicados"):
+        service.validar_backup_csv(csv_legado)
+    assert repository.restauracoes == []

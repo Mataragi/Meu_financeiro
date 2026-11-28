@@ -58,7 +58,7 @@ O sistema atualmente possui:
 
 ✔ Dashboard
 
-◐ Backup de transações (escopo limitado)
+◐ Backup de transações versionado e verificável (escopo limitado)
 
 ◐ Parser CSV legado (interface indisponível)
 
@@ -203,19 +203,15 @@ Implementação e testes: `docs/SPRINT_04_TIMELINE.md`.
 
 ---
 
-## importador inteligente
+## Importador CSV inteligente
 
 Status
 
-🟡 Planejada
+⏸️ Adiado, sem prioridade definida. Não faz parte do escopo ativo.
 
-Prioridade
-
-★★★★★
-
-Objetivo
-
-Permitir importar movimentações bancárias de forma segura, rápida e seletiva.
+O parser CSV legado permanece isolado no projeto, e sua interface antiga não é
+carregada pelo Mobile. Uma eventual retomada deverá incluir prévia, validação por
+linha, seleção e deduplicação persistente antes de voltar a ficar disponível.
 
 ## Próximos Vencimentos
 
@@ -284,22 +280,15 @@ Reconhecer lançamentos automaticamente.
 
 ---
 
-## Importação Inteligente
+## Importação CSV inteligente
 
 Status
 
-🟡 Planejada. O parser CSV antigo não está disponível na interface Mobile;
-prévia, diagnóstico de linhas e deduplicação devem existir antes da reativação.
+⏸️ Adiada, sem prioridade definida. Fora do escopo atual do produto.
 
-Prioridade
-
-★★★★★
-
-Objetivo
-
-Reconhecer diferentes layouts bancários.
-
-Evitar cadastros duplicados.
+O parser legado é mantido sem exposição na interface Mobile. Se a necessidade
+voltar a existir, reavaliar o escopo e implementar prévia, diagnóstico por linha,
+seleção e deduplicação persistente antes de reativar a importação.
 
 ---
 

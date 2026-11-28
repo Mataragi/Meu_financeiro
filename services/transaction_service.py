@@ -1,7 +1,11 @@
+import csv
+import hashlib
+import hmac
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import io
 import math
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from services import database
 from services.cache import cache_data, invalidar_cache
@@ -23,6 +27,48 @@ from utils.tipo_transacao import (
     normalizar_tipos_dataframe,
 )
 
+
+BACKUP_FORMAT_VERSION = "1"
+BACKUP_COLUNAS_EXPORTACAO = (
+    "id",
+    "criado_em",
+    "mes",
+    "descricao",
+    "valor",
+    "tipo",
+    "status",
+    "ano",
+    "categoria",
+    "parcela_atual",
+    "total_parcelas",
+    "grupo_parcelamento",
+    "vencimento",
+    "forma_pagamento",
+    "data_transacao",
+    "data_liquidacao",
+    "recorrencia_id",
+    "competencia_ocorrencia",
+)
+BACKUP_COLUNAS_CONTROLE = (
+    "backup_format_version",
+    "backup_id",
+    "backup_record_count",
+    "backup_sha256",
+)
+BACKUP_COLUNAS_PERMITIDAS = frozenset(
+    {*BACKUP_COLUNAS_CONTROLE, *BACKUP_COLUNAS_EXPORTACAO}
+)
+BACKUP_CAMPOS_OBRIGATORIOS = frozenset(
+    {"ano", "mes", "descricao", "valor", "tipo", "status"}
+)
+BACKUP_CAMPOS_OPCIONAIS = frozenset(
+    {
+        "id", "criado_em", "categoria", "parcela_atual", "total_parcelas",
+        "grupo_parcelamento", "vencimento", "forma_pagamento",
+        "data_transacao", "data_liquidacao", "recorrencia_id",
+        "competencia_ocorrencia",
+    }
+)
 
 MESES_ORDEM = [
     "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
@@ -236,59 +282,323 @@ def restaurar_backup_historico(dados):
     return quantidade
 
 
+def _serializar_linhas_backup(cabecalhos, registros):
+    """Serializa linhas de forma determinística para checksum e exportação."""
+    saida = io.StringIO(newline="")
+    escritor = csv.DictWriter(
+        saida,
+        fieldnames=list(cabecalhos),
+        lineterminator="\n",
+        extrasaction="ignore",
+    )
+    escritor.writeheader()
+    escritor.writerows(registros)
+    return saida.getvalue()
+
+
+def _valor_csv_backup(valor):
+    if _valor_ausente_backup(valor):
+        return ""
+    if hasattr(valor, "item"):
+        valor = valor.item()
+    if isinstance(valor, (datetime, date)):
+        return valor.isoformat()
+    return str(valor)
+
+
+def ler_backup_csv(conteudo):
+    """Lê o CSV sem inferência automática de tipos e verifica sua integridade.
+
+    Arquivos legados sem metadados de controle são aceitos. Os backups novos
+    incluem versão, identificador, quantidade esperada e SHA-256 do conteúdo.
+    """
+    if isinstance(conteudo, str):
+        texto = conteudo
+    elif isinstance(conteudo, (bytes, bytearray)):
+        try:
+            texto = bytes(conteudo).decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("O backup deve estar codificado em UTF-8.") from exc
+    else:
+        raise ValueError("Arquivo de backup inválido.")
+
+    if not texto.strip():
+        raise ValueError("O arquivo de backup está vazio.")
+
+    try:
+        leitor = csv.DictReader(
+            io.StringIO(texto, newline=""),
+            restkey="__colunas_extras__",
+            restval=None,
+            strict=True,
+        )
+        cabecalhos = leitor.fieldnames
+        if not cabecalhos:
+            raise ValueError("O backup não possui cabeçalho.")
+        if any(not str(campo).strip() for campo in cabecalhos):
+            raise ValueError("O backup contém coluna sem identificação.")
+        if len(cabecalhos) != len(set(cabecalhos)):
+            raise ValueError("O backup contém nomes de colunas duplicados.")
+
+        desconhecidas = set(cabecalhos) - BACKUP_COLUNAS_PERMITIDAS
+        if desconhecidas:
+            raise ValueError(
+                "O backup contém colunas não reconhecidas: "
+                + ", ".join(sorted(desconhecidas))
+                + "."
+            )
+
+        ausentes = BACKUP_CAMPOS_OBRIGATORIOS - set(cabecalhos)
+        if ausentes:
+            raise ValueError(
+                "Backup sem colunas obrigatórias: "
+                + ", ".join(sorted(ausentes))
+                + "."
+            )
+
+        versao_declarada = "backup_format_version" in cabecalhos
+        registros = []
+        for numero_linha, linha in enumerate(leitor, start=2):
+            if linha.get("__colunas_extras__") is not None:
+                raise ValueError(
+                    f"A linha {numero_linha} contém mais valores que o cabeçalho."
+                )
+            if any(valor is None for valor in linha.values()):
+                raise ValueError(
+                    f"A linha {numero_linha} está incompleta em relação ao cabeçalho."
+                )
+            if versao_declarada:
+                versao = linha.get("backup_format_version", "").strip()
+                if versao != BACKUP_FORMAT_VERSION:
+                    raise ValueError(
+                        f"Versão de backup não suportada na linha {numero_linha}: {versao}."
+                    )
+            registros.append(linha)
+    except csv.Error as exc:
+        raise ValueError(f"CSV inválido ou corrompido: {exc}") from exc
+
+    if not registros:
+        raise ValueError("O backup não contém registros para restaurar.")
+
+    # Os arquivos legados também carregavam a chave primária da origem.
+    # Quando a coluna existe, impedimos IDs repetidos antes de descartar a chave.
+    if not versao_declarada and "id" in cabecalhos:
+        ids_legados = [linha["id"].strip() for linha in registros]
+        if any(not identificador for identificador in ids_legados):
+            raise ValueError("O backup legado contém identificador de transação vazio.")
+        if len(ids_legados) != len(set(ids_legados)):
+            raise ValueError("O backup legado contém identificadores de transação duplicados.")
+        for identificador in ids_legados:
+            _inteiro_backup(identificador, "id", obrigatorio=True, minimo=1)
+
+    if versao_declarada:
+        colunas_v1_ausentes = set(BACKUP_COLUNAS_EXPORTACAO) - set(cabecalhos)
+        if colunas_v1_ausentes:
+            raise ValueError(
+                "Backup versão 1 sem colunas do contrato: "
+                + ", ".join(sorted(colunas_v1_ausentes))
+                + "."
+            )
+        metadados_ausentes = set(BACKUP_COLUNAS_CONTROLE) - set(cabecalhos)
+        if metadados_ausentes:
+            raise ValueError(
+                "Backup versionado sem metadados de integridade: "
+                + ", ".join(sorted(metadados_ausentes))
+                + "."
+            )
+
+        backup_ids = {linha["backup_id"].strip() for linha in registros}
+        quantidades = {linha["backup_record_count"].strip() for linha in registros}
+        checksums = {linha["backup_sha256"].strip().lower() for linha in registros}
+        if len(backup_ids) != 1 or not next(iter(backup_ids)):
+            raise ValueError("O arquivo mistura identificadores de backups diferentes.")
+        try:
+            UUID(next(iter(backup_ids)))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("Identificador do backup inválido.") from exc
+        if len(quantidades) != 1:
+            raise ValueError("O arquivo contém contagens de registros divergentes.")
+        try:
+            quantidade_declarada = int(next(iter(quantidades)))
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Quantidade declarada no backup inválida.") from exc
+        if quantidade_declarada != len(registros):
+            raise ValueError(
+                "Backup incompleto: a quantidade de registros não corresponde "
+                "ao total declarado no arquivo."
+            )
+        if len(checksums) != 1 or len(next(iter(checksums))) != 64:
+            raise ValueError("Checksum ausente ou divergente no backup.")
+
+        ids_origem = [linha["id"].strip() for linha in registros]
+        if any(not identificador for identificador in ids_origem):
+            raise ValueError("O backup contém identificador de transação vazio.")
+        if len(ids_origem) != len(set(ids_origem)):
+            raise ValueError("O backup contém identificadores de transação duplicados.")
+        for identificador in ids_origem:
+            _inteiro_backup(identificador, "id", obrigatorio=True, minimo=1)
+
+        colunas_checksum = [
+            campo for campo in cabecalhos if campo != "backup_sha256"
+        ]
+        linhas_checksum = [
+            {campo: linha[campo] for campo in colunas_checksum}
+            for linha in registros
+        ]
+        checksum_calculado = hashlib.sha256(
+            _serializar_linhas_backup(colunas_checksum, linhas_checksum).encode("utf-8")
+        ).hexdigest()
+        if not hmac.compare_digest(checksum_calculado, next(iter(checksums))):
+            raise ValueError(
+                "A integridade do backup não foi confirmada. O arquivo pode estar alterado ou corrompido."
+            )
+
+        for linha in registros:
+            for campo in BACKUP_COLUNAS_CONTROLE:
+                linha.pop(campo, None)
+
+    return registros
+
+
+def _valor_ausente_backup(valor):
+    if valor is None:
+        return True
+    if isinstance(valor, str):
+        return not valor.strip()
+    if isinstance(valor, float):
+        return math.isnan(valor)
+    if isinstance(valor, Decimal):
+        return valor.is_nan()
+    if type(valor).__name__ == "NAType":
+        return True
+
+    # Trata também pandas.NaT, pandas.NA e sentinelas NumPy sem depender
+    # de uma conversão para string que poderia virar "NaT" no CSV.
+    try:
+        diferente_de_si = valor != valor
+        if isinstance(diferente_de_si, bool) or type(diferente_de_si).__name__ == "bool_":
+            return bool(diferente_de_si)
+    except (TypeError, ValueError):
+        pass
+    return False
+
+
+def _inteiro_backup(valor, campo, *, obrigatorio=False, minimo=None, maximo=None):
+    if _valor_ausente_backup(valor):
+        if obrigatorio:
+            raise ValueError(f"Campo {campo} ausente no backup.")
+        return None
+    if isinstance(valor, bool):
+        raise ValueError(f"Campo {campo} inválido no backup.")
+    try:
+        numero = Decimal(str(valor).strip())
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError(f"Campo {campo} inválido no backup.") from exc
+    if not numero.is_finite() or numero != numero.to_integral_value():
+        raise ValueError(f"Campo {campo} deve ser um número inteiro.")
+    resultado = int(numero)
+    if minimo is not None and resultado < minimo:
+        raise ValueError(f"Campo {campo} fora do intervalo permitido.")
+    if maximo is not None and resultado > maximo:
+        raise ValueError(f"Campo {campo} fora do intervalo permitido.")
+    return resultado
+
+
 def _normalizar_registro_backup(registro):
     if not isinstance(registro, dict):
         raise ValueError("Registro de backup inválido.")
 
-    obrigatorios = {"ano", "mes", "descricao", "valor", "tipo", "status"}
-    ausentes = obrigatorios - set(registro)
+    campos_desconhecidos = set(registro) - BACKUP_COLUNAS_PERMITIDAS
+    if campos_desconhecidos:
+        raise ValueError(
+            "Registro de backup contém campos não reconhecidos: "
+            + ", ".join(sorted(campos_desconhecidos))
+            + "."
+        )
+
+    ausentes = BACKUP_CAMPOS_OBRIGATORIOS - set(registro)
     if ausentes:
         raise ValueError("Backup sem campos obrigatórios: " + ", ".join(sorted(ausentes)))
 
     dados_origem = dict(registro)
-    # CSVs antigos representam campos opcionais vazios como NaN. Eles não são
-    # datas: convertemos apenas a ausência da origem para None, sem inventar
-    # qualquer valor de liquidação.
-    for campo in ("data_liquidacao", "data_transacao", "forma_pagamento"):
-        if campo in dados_origem and _valor_ausente(dados_origem[campo]):
+    versao = dados_origem.pop("backup_format_version", None)
+    if versao is not None and str(versao).strip() != BACKUP_FORMAT_VERSION:
+        raise ValueError(f"Versão de backup não suportada: {versao}.")
+
+    # Todos os campos opcionais vazios devem chegar ao PostgreSQL como NULL.
+    # Isso evita NaN/strings vazias em colunas integer, date e text nullable.
+    for campo in BACKUP_CAMPOS_OPCIONAIS:
+        if campo in dados_origem and _valor_ausente_backup(dados_origem[campo]):
             dados_origem[campo] = None
 
-    dados = normalizar_dados_transacao(dados_origem)
-    # IDs e timestamps de criação são gerados novamente pelo destino.
-    dados.pop("id", None)
-    dados.pop("criado_em", None)
-    # O arquivo exporta somente transações, não as regras de recorrência.
-    # Ocorrências restauradas passam a ser registros financeiros históricos
-    # independentes, sem FK para regras que não foram incluídas no backup.
-    dados.pop("recorrencia_id", None)
-    dados.pop("competencia_ocorrencia", None)
+    # Campos auxiliares da origem não são identidade do destino.
+    dados_origem.pop("id", None)
+    dados_origem.pop("criado_em", None)
+    # Não há backup das regras de recorrência; as ocorrências tornam-se
+    # lançamentos históricos independentes.
+    dados_origem.pop("recorrencia_id", None)
+    dados_origem.pop("competencia_ocorrencia", None)
 
-    if isinstance(dados["ano"], bool):
-        raise ValueError("Ano do backup inválido.")
-    try:
-        dados["ano"] = int(dados["ano"])
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Ano do backup inválido.") from exc
+    # A lista atual de formas de pagamento é mais restrita que o histórico
+    # real. Na restauração, aliases conhecidos são canonicalizados, mas valores
+    # históricos textuais desconhecidos são preservados sem inventar conversão.
+    forma_pagamento_origem = dados_origem.pop("forma_pagamento", None)
+    dados = normalizar_dados_transacao(dados_origem)
+    if not _valor_ausente_backup(forma_pagamento_origem):
+        if not isinstance(forma_pagamento_origem, str):
+            raise ValueError("Forma de pagamento do backup inválida.")
+        forma_original = forma_pagamento_origem.strip()
+        try:
+            dados["forma_pagamento"] = normalizar_forma_pagamento(forma_original)
+        except ValueError:
+            dados["forma_pagamento"] = forma_original
+
+    dados["ano"] = _inteiro_backup(
+        dados.get("ano"), "ano", obrigatorio=True, minimo=1, maximo=9999
+    )
     dados["mes"] = str(dados["mes"]).strip().upper()
     if dados["mes"] not in MESES_ORDEM:
         raise ValueError("Mês do backup inválido.")
     if not isinstance(dados["descricao"], str) or not dados["descricao"].strip():
         raise ValueError("Descrição do backup inválida.")
     dados["descricao"] = dados["descricao"].strip()
+
     if isinstance(dados["valor"], bool):
         raise ValueError("Valor do backup inválido.")
     try:
-        valor = Decimal(str(dados["valor"]))
+        valor = Decimal(str(dados["valor"]).strip())
     except (InvalidOperation, TypeError, ValueError) as exc:
         raise ValueError("Valor do backup inválido.") from exc
     if not valor.is_finite() or valor < 0:
         raise ValueError("Valor do backup inválido.")
 
-    # ``validar_status_liquidacao`` já rejeita pendente com data. Para Pago
-    # sem data, somente este fluxo controlado preserva o estado legado.
+    for campo in ("parcela_atual", "total_parcelas"):
+        if campo in dados:
+            dados[campo] = _inteiro_backup(
+                dados[campo], campo, minimo=1
+            )
+    if "vencimento" in dados:
+        dados["vencimento"] = _inteiro_backup(
+            dados["vencimento"], "vencimento", minimo=1, maximo=31
+        )
+
+    # validar_status_liquidacao permite Pago sem data exclusivamente para
+    # preservar registros legados. Pendente com data continua sendo inválido.
     if dados["status"] == STATUS_PAGO and not dados.get("data_liquidacao"):
         dados.pop("data_liquidacao", None)
     return dados
+
+
+def validar_backup_csv(conteudo):
+    """Retorna todos os registros do CSV normalizados, sem persistir dados."""
+    registros = ler_backup_csv(conteudo)
+    return [_normalizar_registro_backup(registro) for registro in registros]
+
+
+def restaurar_backup_csv(conteudo):
+    """Valida um CSV de backup e restaura o lote de forma atômica."""
+    registros = validar_backup_csv(conteudo)
+    return restaurar_backup_historico(registros)
 
 
 def inserir_ocorrencia_recorrencia(dados):
@@ -562,7 +872,51 @@ def duplicar_registro(registro, destino_mes, destino_ano):
 
 
 def gerar_backup_transacoes():
-    return database.gerar_backup_transacoes()
+    """Gera backup CSV versionado, completo e verificável."""
+    historico = database.carregar_historico_completo()
+    if historico.empty:
+        return None
+
+    ausentes = set(BACKUP_COLUNAS_EXPORTACAO) - set(historico.columns)
+    inesperadas = set(historico.columns) - set(BACKUP_COLUNAS_EXPORTACAO)
+    if inesperadas:
+        raise RuntimeError(
+            "Não foi possível gerar o backup: existem colunas novas sem contrato "
+            "de exportação: " + ", ".join(sorted(inesperadas))
+        )
+    if ausentes:
+        raise RuntimeError(
+            "Não foi possível gerar o backup: o banco não retornou as colunas "
+            "esperadas: " + ", ".join(sorted(ausentes))
+        )
+
+    if historico["id"].isna().any() or historico["id"].duplicated().any():
+        raise RuntimeError(
+            "Não foi possível gerar o backup: existem identificadores ausentes ou duplicados."
+        )
+
+    exportacao = historico.loc[:, list(BACKUP_COLUNAS_EXPORTACAO)]
+    linhas = [
+        {campo: _valor_csv_backup(valor) for campo, valor in registro.items()}
+        for registro in exportacao.to_dict(orient="records")
+    ]
+    backup_id = str(uuid4())
+    metadados = {
+        "backup_format_version": BACKUP_FORMAT_VERSION,
+        "backup_id": backup_id,
+        "backup_record_count": str(len(linhas)),
+    }
+    colunas_checksum = [*BACKUP_COLUNAS_CONTROLE[:-1], *BACKUP_COLUNAS_EXPORTACAO]
+    linhas_checksum = [dict(metadados, **linha) for linha in linhas]
+    checksum = hashlib.sha256(
+        _serializar_linhas_backup(colunas_checksum, linhas_checksum).encode("utf-8")
+    ).hexdigest()
+
+    colunas_finais = [*BACKUP_COLUNAS_CONTROLE, *BACKUP_COLUNAS_EXPORTACAO]
+    linhas_finais = [
+        dict(metadados, backup_sha256=checksum, **linha) for linha in linhas
+    ]
+    return _serializar_linhas_backup(colunas_finais, linhas_finais).encode("utf-8")
 
 
 def calcular_mes_ano_parcela(mes_inicial, ano_inicial, incremento):

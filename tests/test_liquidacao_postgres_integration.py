@@ -104,7 +104,7 @@ def postgres_container():
         raiz = Path(__file__).resolve().parents[1]
         migration = (
             raiz
-            / "supabase/migrations/20261127190000_enforce_credit_invoice_settlement.sql"
+            / "supabase/migrations/20261128143239_enforce_credit_invoice_settlement.sql"
         ).read_text()
         _psql(nome, migration)
         yield nome
@@ -628,3 +628,39 @@ def test_postgres_rpc_nao_e_executavel_por_anon_ou_authenticated(postgres_contai
         "'public.restaurar_backup_transacoes(jsonb)', 'EXECUTE');",
     )
     assert resultado.stdout.strip() == "false|false|true|false|false|true"
+
+
+def test_postgres_restauracao_aceita_payload_normalizado_do_csv(postgres_container):
+    _semear(postgres_container, [])
+    registros = [
+        {
+            "mes": "OUTUBRO",
+            "ano": 2026,
+            "descricao": "00001234",
+            # O CSV é textual; a camada de domínio preserva decimal e converte
+            # campos inteiros antes de montar o JSON enviado à RPC.
+            "valor": "1234.56",
+            "tipo": "Despesa",
+            "status": "Pendente",
+            "categoria": None,
+            "forma_pagamento": "Crédito",
+            "vencimento": 10,
+            "parcela_atual": 2,
+            "total_parcelas": 12,
+            "grupo_parcelamento": "grupo-csv-restore",
+            "data_transacao": "2026-10-05",
+            "data_liquidacao": None,
+        }
+    ]
+
+    resultado = _psql(postgres_container, _chamar_restauracao(registros))
+    assert "1" in resultado.stdout.strip().splitlines()
+
+    estado = _psql(
+        postgres_container,
+        "SELECT descricao || '|' || valor::text || '|' || vencimento::text || '|' "
+        "|| parcela_atual::text || '|' || total_parcelas::text || '|' "
+        "|| COALESCE(categoria, 'NULL') || '|' || data_transacao::text "
+        "FROM public.transacoes;",
+    ).stdout.strip()
+    assert estado == "00001234|1234.56|10|2|12|NULL|2026-10-05"

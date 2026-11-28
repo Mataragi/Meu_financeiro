@@ -456,7 +456,7 @@ Criar um sistema inteligente capaz de reconhecer diferentes layouts bancários.
 
 ## Status
 
-🟡 Exportação de transações disponível; restauração restrita a base vazia.
+🟢 Backup de transações versionado e verificável; restauração validada e atômica, restrita a base vazia. Escopo limitado a transações.
 
 ---
 
@@ -472,7 +472,7 @@ Exportação
 
 ↓
 
-CSV
+CSV UTF-8 versão 1, com identificador, contagem declarada e checksum SHA-256
 
 ↓
 
@@ -484,11 +484,15 @@ Restauração
 
 ↓
 
-Upload
+Leitura sem inferência automática de tipos + validação integral do arquivo
 
 ↓
 
-Importação
+Verificação de versão, quantidade, identificador e checksum
+
+↓
+
+Upload para RPC PostgreSQL atômica, somente com tabela vazia
 
 ---
 
@@ -498,8 +502,17 @@ O CSV contém somente registros da tabela transacoes. Não inclui dívidas
 informais, regras de recorrência nem configuração do saldo inicial.
 
 A restauração exige a tabela transacoes vazia; não mescla nem sobrescreve
-registros. Ocorrências recorrentes são restauradas como transações históricas
-independentes, sem vínculo com a regra original. Consulte DEC-030.
+registros. O formato versão 1 valida versão, identificador do arquivo, quantidade
+de linhas e SHA-256 antes de chamar a RPC. Arquivos legados sem metadados de
+versão continuam aceitos quando respeitam o esquema conhecido.
+
+IDs e datas de criação são recriados pelo destino. Ocorrências recorrentes são
+restauradas como transações históricas independentes, sem vínculo com a regra
+original. Formas de pagamento históricas textuais desconhecidas são preservadas
+sem conversão. Consulte DEC-030.
+
+O checksum detecta alterações acidentais e arquivos incompletos, mas não é uma
+assinatura digital e não comprova a origem/autenticidade do arquivo.
 
 ## Objetivo Estratégico
 

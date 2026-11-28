@@ -175,7 +175,7 @@ para baixas comuns. Somente liquidar_fatura_cartao deve enviar verdadeiro; nesse
 modo a função valida no banco forma Crédito, tipo Despesa e competência única.
 A função tem EXECUTE concedido somente a service_role.
 
-A migração 20261127190000_enforce_credit_invoice_settlement.sql substitui a
+A migração 20261128143239_enforce_credit_invoice_settlement.sql substitui a
 assinatura anterior. Ela deve ser aplicada antes do deploy do código que envia
 o novo parâmetro. Nenhuma migração foi aplicada em produção ou no projeto demo
 nesta etapa.
@@ -192,8 +192,14 @@ passar simultaneamente pela condição de tabela vazia.
 
 A função insere somente as colunas financeiras permitidas; IDs e timestamps de
 criação são gerados pelo banco. EXECUTE é concedido somente a service_role.
-A migration 20261127190000_enforce_credit_invoice_settlement.sql instala esta
+A migration 20261128143239_enforce_credit_invoice_settlement.sql instala esta
 função junto à atualização da RPC de liquidação.
+
+Antes da chamada, o Transaction Service valida o CSV de backup versão 1:
+colunas conhecidas, UUID do arquivo, quantidade esperada, IDs de origem únicos
+e SHA-256. A RPC recebe somente os campos persistíveis, sem metadados do arquivo,
+IDs de origem ou vínculos com regras de recorrência que não acompanham o CSV.
+CSV legados sem versão continuam aceitos sob o contrato de colunas conhecido.
 
 ---
 
