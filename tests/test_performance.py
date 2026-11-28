@@ -1,35 +1,33 @@
-import logging
-
 import pytest
 
 from services.performance import medir_execucao
 
 
-def test_medir_execucao_preserva_retorno_e_registra_duracao(caplog):
+def test_medir_execucao_preserva_retorno_e_registra_duracao(capsys):
     @medir_execucao("teste.operacao")
     def operacao(valor):
         return valor * 2
 
-    with caplog.at_level(logging.INFO, logger="financeiro_pro.performance"):
-        assert operacao(21) == 42
+    assert operacao(21) == 42
+    saida = capsys.readouterr().out
 
-    assert "[PERF] etapa=teste.operacao" in caplog.text
-    assert "duracao_ms=" in caplog.text
-    assert "resultado=ok" in caplog.text
-    assert "21" not in caplog.text
+    assert "[PERF] etapa=teste.operacao" in saida
+    assert "duracao_ms=" in saida
+    assert "resultado=ok" in saida
+    assert "21" not in saida
 
 
-def test_medir_execucao_registra_erro_e_preserva_excecao(caplog):
+def test_medir_execucao_registra_erro_e_preserva_excecao(capsys):
     @medir_execucao("teste.falha")
     def operacao():
         raise ValueError("falha esperada")
 
-    with caplog.at_level(logging.INFO, logger="financeiro_pro.performance"):
-        with pytest.raises(ValueError, match="falha esperada"):
-            operacao()
+    with pytest.raises(ValueError, match="falha esperada"):
+        operacao()
 
-    assert "etapa=teste.falha" in caplog.text
-    assert "resultado=erro" in caplog.text
+    saida = capsys.readouterr().out
+    assert "etapa=teste.falha" in saida
+    assert "resultado=erro" in saida
 
 
 def test_medir_execucao_preserva_clear_do_cache():
@@ -44,9 +42,3 @@ def test_medir_execucao_preserva_clear_do_cache():
     instrumentada.clear()
 
     assert chamadas == ["clear"]
-
-
-def test_logger_de_performance_habilita_nivel_info():
-    from services.performance import LOGGER
-
-    assert LOGGER.level == logging.INFO
