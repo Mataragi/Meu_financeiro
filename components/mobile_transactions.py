@@ -24,6 +24,7 @@ from components.mobile_helpers import (
     valor_seguro,
     vencimento_seguro,
 )
+from services.performance import medir_execucao
 from services.transaction_service import (
     atualizar_registro,
     calcular_competencia_credito,
@@ -82,10 +83,47 @@ def _forma_pagamento_para_exibicao(valor):
     return str(valor)
 
 
+def _data_faturamento_credito(registro):
+    """Retorna a data da fatura sem confundi-la com a liquidação."""
+    if registro.get("_timeline_date_source") == "regra_credito_dia_05":
+        data_fatura = registro.get("_timeline_date")
+    else:
+        data_fatura = registro.get("_timeline_due_date")
+
+    data_formatada = formatar_data(data_fatura)
+    if data_formatada:
+        return data_formatada
+
+    valor_mes = registro.get("mes")
+    valor_ano = registro.get("ano")
+    try:
+        if valor_mes is None or pd.isna(valor_mes):
+            return ""
+        if valor_ano is None or pd.isna(valor_ano):
+            return ""
+        mes = str(valor_mes).strip().upper()
+        numero_mes = next(
+            (
+                indice
+                for indice, nome in enumerate(MESES[2:], start=1)
+                if nome == mes
+            ),
+            None,
+        )
+        return f"{numero_mes:02d}/{int(valor_ano)}" if numero_mes else ""
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
 def _render_transaction_summary(registro):
     categoria = str(registro.get("categoria") or "Sem categoria")
     descricao = str(registro.get("descricao") or "Sem descrição")
     status = str(registro.get("status") or STATUS_PENDENTE)
+    forma_pagamento = _forma_pagamento_para_exibicao(
+        registro.get("forma_pagamento")
+    )
+    eh_credito = forma_pagamento == "Crédito"
+
     data_referencia = registro.get("_timeline_date")
     try:
         data_ausente = data_referencia is None or pd.isna(data_referencia)
@@ -95,33 +133,20 @@ def _render_transaction_summary(registro):
         campo_data = "data_liquidacao" if status == STATUS_PAGO else "criado_em"
         data_referencia = registro.get(campo_data)
     data = formatar_data(data_referencia)
+
     if status == STATUS_PAGO:
         fonte_data = registro.get("_timeline_date_source")
+        data_contexto = f"Pagamento {data}" if data else "Pagamento sem data"
         if fonte_data == "data_liquidacao_ausente":
-            data_contexto = "Liquidação não informada"
-        elif fonte_data == "regra_credito_dia_05":
-            data_contexto = f"Fatura de Crédito considerada paga em {data} (regra do dia 05)"
-        else:
-            data_contexto = (
-                f"Pago em {data}" if data else "Data de pagamento não informada"
-            )
+            data_contexto = "Pagamento sem data"
     else:
-        data_contexto = (
-            f"Cadastrado em {data}" if data else "Data de cadastro não informada"
-        )
+        data_contexto = f"Cadastro {data}" if data else "Cadastro sem data"
+
     data_operacao = formatar_data(registro.get("data_transacao"))
-    contexto_operacao = (
-        f" · Operação em {data_operacao}"
-        if (
-            data_operacao
-            and data_operacao != data
-            and registro.get("_timeline_date_source") != "data_transacao"
-        )
-        else ""
+    data_faturamento = (
+        _data_faturamento_credito(registro) if eh_credito else ""
     )
-    forma_pagamento = _forma_pagamento_para_exibicao(
-        registro.get("forma_pagamento")
-    )
+
     tipo = str(registro.get("tipo") or TIPO_DESPESA)
     valor = formatar_valor_exibicao(registro.get("valor"))
     status_class = (
@@ -136,6 +161,7 @@ def _render_transaction_summary(registro):
     )
     value_prefix = "+ " if tipo == TIPO_RECEITA else "− "
     icon = ICONS_BY_CATEGORY.get(categoria, "📌")
+
     recorrencia_id = registro.get("recorrencia_id")
     marcador_recorrencia = ""
     if recorrencia_id is not None:
@@ -144,6 +170,7 @@ def _render_transaction_summary(registro):
                 marcador_recorrencia = " · 🔁 Recorrência"
         except (TypeError, ValueError):
             marcador_recorrencia = " · 🔁 Recorrência"
+
     parcela_atual = registro.get("parcela_atual")
     total_parcelas = registro.get("total_parcelas")
     parcela = ""
@@ -158,15 +185,32 @@ def _render_transaction_summary(registro):
     except (TypeError, ValueError, OverflowError):
         parcela = ""
 
+    if eh_credito:
+        detalhes = []
+        if data_operacao:
+            detalhes.append(f"Operação {data_operacao}")
+        if data_faturamento:
+            detalhes.append(f"Faturamento {data_faturamento}")
+        detalhes.append(forma_pagamento)
+    else:
+        detalhes = [data_contexto]
+        if (
+            data_operacao
+            and data_operacao != data
+            and registro.get("_timeline_date_source") != "data_transacao"
+        ):
+            detalhes.append(f"Operação {data_operacao}")
+        detalhes.append(forma_pagamento)
+
     vencimento_html = ""
-    if status == STATUS_PENDENTE:
+    if status == STATUS_PENDENTE and not eh_credito:
         vencimento = (
             formatar_data(registro.get("_timeline_due_date"))
             or "Não informado"
         )
         vencimento_html = (
             f'<div class="financeiro-pro-transaction-due">'
-            f'Vencimento: {escape(vencimento)}</div>'
+            f'Vence em {escape(vencimento)}</div>'
         )
 
     html = "\n".join(
@@ -178,7 +222,8 @@ def _render_transaction_summary(registro):
             <div class="financeiro-pro-transaction-main">
                 <div class="financeiro-pro-transaction-description">{escape(descricao)}</div>
                 <div class="financeiro-pro-transaction-meta">
-                    {escape(categoria)}{escape(parcela)} · {escape(data_contexto)}{escape(contexto_operacao)} · {escape(forma_pagamento)}{escape(marcador_recorrencia)}
+                    <div>{escape(categoria)}{escape(parcela)}{escape(marcador_recorrencia)}</div>
+                    <div>{escape(' · '.join(detalhes))}</div>
                     {vencimento_html}
                 </div>
             </div>
@@ -234,6 +279,7 @@ def _render_preview_parcelas(previsao):
     st.markdown(html, unsafe_allow_html=True)
 
 
+@medir_execucao("ui.formulario_transacao")
 def render_mobile_transaction_form(ano, mes):
     if "show_form" not in st.session_state:
         st.session_state.show_form = False
@@ -808,6 +854,7 @@ def _render_category_expense_chart(df_lista, categoria_view):
     st.altair_chart(grafico, use_container_width=True)
 
 
+@medir_execucao("ui.timeline_renderizar")
 def render_mobile_transaction_list(
     df_base,
     mes,
@@ -874,11 +921,6 @@ def render_mobile_transaction_list(
     if busca:
         df_grafico = filtrar_busca(df_grafico, busca)
 
-    st.caption(
-        "Gráfico por competência do lançamento (mês/ano). "
-        "A Timeline abaixo usa a data efetiva de liquidação para pagos "
-        "e a data de cadastro para pendentes. Crédito pago sem data registrada usa o dia 05 da competência."
-    )
     _render_category_expense_chart(df_grafico, categoria_view)
 
     # A contagem respeita também os filtros visuais aplicados à Timeline.

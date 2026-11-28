@@ -18,6 +18,7 @@ from components.mobile_transactions import (
     render_mobile_transaction_list,
 )
 from services import recurrence_service
+from services.performance import medir_execucao
 from services.disponibilidade_service import (
     carregar_saldo_inicial,
     salvar_saldo_inicial,
@@ -34,6 +35,7 @@ from services.transaction_service import (
 from utils.formatacao import formatar_real
 
 
+@medir_execucao("ui.render_select_style")
 def _render_select_style():
     st.markdown(
         """
@@ -101,6 +103,7 @@ def _render_mobile_header():
     )
 
 
+@medir_execucao("ui.render_mobile_styles")
 def _render_mobile_styles():
     st.markdown(
         """
@@ -374,6 +377,7 @@ def _render_mobile_styles():
     )
 
 
+@medir_execucao("ui.render_filters")
 def _render_filters():
     if "mes_mobile" not in st.session_state:
         mes_atual = MESES_ORDEM[date.today().month - 1]
@@ -487,6 +491,7 @@ def _render_saldo_inicial_config(saldo_inicial):
                 st.rerun()
 
 
+@medir_execucao("ui.metricas")
 def _render_metrics(df_base):
     """Mostra resumo da competência e posição financeira consolidada."""
     # Indicadores operacionais antigos: permanecem associados ao mês selecionado.
@@ -566,6 +571,7 @@ def _competencia_mobile_valida(ano, mes):
     return ano in ANOS and mes in MESES_ORDEM
 
 
+@medir_execucao("app.carregar_competencia")
 def _carregar_dados_da_competencia(ano, mes):
     if _competencia_mobile_valida(ano, mes):
         recurrence_service.sincronizar_recorrencias(ano, mes)
@@ -576,6 +582,7 @@ def _carregar_dados_da_competencia(ano, mes):
     return carregar_dados(mes, ano)
 
 
+@medir_execucao("ui.render_mobile_sidebar_actions")
 def _render_mobile_sidebar_actions(df_base, mes):
     with st.sidebar:
         st.markdown("## ⚙️ Ações")
@@ -585,6 +592,7 @@ def _render_mobile_sidebar_actions(df_base, mes):
             render_mobile_debts()
 
 
+@medir_execucao("app.rerun_completo")
 def render_mobile():
     _render_select_style()
     _render_mobile_styles()

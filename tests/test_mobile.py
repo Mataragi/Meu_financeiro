@@ -444,6 +444,95 @@ def test_transaction_summary_renderiza_html_completo_sem_bloco_de_codigo(monkeyp
     assert capturado["kwargs"]["unsafe_allow_html"] is True
     assert not any(line.startswith("    <div") for line in html.splitlines())
 
+
+def test_compra_no_credito_exibe_operacao_e_faturamento_sem_explicacao_tecnica(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(
+        mobile_transactions.st,
+        "markdown",
+        lambda conteudo, **kwargs: capturado.update(
+            conteudo=conteudo, kwargs=kwargs
+        ),
+    )
+
+    mobile_transactions._render_transaction_summary({
+        "id": 9011,
+        "descricao": "99Food Adega da Pizza",
+        "categoria": "Alimentação",
+        "status": "Pago",
+        "tipo": "Despesa",
+        "valor": 55.64,
+        "forma_pagamento": "Crédito",
+        "parcela_atual": 1,
+        "total_parcelas": 1,
+        "data_transacao": "2026-10-03",
+        "ano": 2026,
+        "mes": "NOVEMBRO",
+        "_timeline_date": pd.Timestamp("2026-11-05").date(),
+        "_timeline_date_source": "regra_credito_dia_05",
+        "_timeline_due_date": pd.Timestamp("2026-11-05").date(),
+    })
+
+    html = capturado["conteudo"]
+    assert "Alimentação · 1/1x" in html
+    assert "Operação 03/10/2026" in html
+    assert "Faturamento 05/11/2026" in html
+    assert "Crédito" in html
+    assert "considerada paga" not in html
+    assert "regra do dia 05" not in html
+    assert "R$ 55,64" in html
+
+
+def test_compra_no_credito_pendente_nao_repete_data_da_fatura_como_vencimento(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(
+        mobile_transactions.st,
+        "markdown",
+        lambda conteudo, **kwargs: capturado.update(
+            conteudo=conteudo, kwargs=kwargs
+        ),
+    )
+
+    mobile_transactions._render_transaction_summary({
+        "descricao": "Assinatura",
+        "categoria": "Lazer & Presentes",
+        "status": "Pendente",
+        "tipo": "Despesa",
+        "valor": 39.90,
+        "forma_pagamento": "Crédito",
+        "data_transacao": "2026-10-03",
+        "ano": 2026,
+        "mes": "NOVEMBRO",
+        "_timeline_due_date": pd.Timestamp("2026-11-05").date(),
+    })
+
+    html = capturado["conteudo"]
+    assert "Faturamento 05/11/2026" in html
+    assert "Vence em" not in html
+
+def test_data_de_faturamento_nao_usa_data_real_de_liquidacao():
+    registro = {
+        "mes": "NOVEMBRO",
+        "ano": 2026,
+        "_timeline_date": pd.Timestamp("2026-11-10").date(),
+        "_timeline_date_source": "data_liquidacao",
+        "_timeline_due_date": pd.Timestamp("2026-11-05").date(),
+    }
+
+    assert mobile_transactions._data_faturamento_credito(registro) == "05/11/2026"
+
+
+def test_data_de_faturamento_sem_dia_definido_exibe_competencia():
+    registro = {
+        "mes": "NOVEMBRO",
+        "ano": 2026,
+        "_timeline_date": None,
+        "_timeline_date_source": "data_liquidacao_ausente",
+        "_timeline_due_date": None,
+    }
+
+    assert mobile_transactions._data_faturamento_credito(registro) == "11/2026"
+
 def test_status_padrao_nova_transacao_por_forma_de_pagamento():
     assert mobile_transactions._opcoes_status_nova_transacao("Crédito") == [
         "Pendente"
@@ -484,7 +573,8 @@ def test_pagamento_legado_sem_data_liquidacao_nao_confunde_data_da_compra_com_pa
     })
 
     html = capturado["conteudo"]
-    assert "Liquidação não informada" in html
-    assert "Operação em 15/10/2026" in html
+    assert "Liquidação não informada" not in html
+    assert "Operação 15/10/2026" in html
+    assert "Crédito" in html
     assert "Pago em 15/10/2026" not in html
     assert capturado["kwargs"]["unsafe_allow_html"] is True

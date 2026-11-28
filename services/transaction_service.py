@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from services import database
 from services.cache import cache_data, invalidar_cache
+from services.performance import medir_execucao
 from utils.forma_pagamento import normalizar_forma_pagamento
 from utils.liquidacao import (
     normalizar_data_liquidacao,
@@ -225,11 +226,13 @@ def normalizar_transacoes_dataframe(df):
     return df
 
 
+@medir_execucao("dados.carregar_competencia_cache_ou_banco")
 @cache_data(ttl=30)
 def carregar_dados(mes, ano=None):
     return normalizar_transacoes_dataframe(database.carregar_dados(mes, ano))
 
 
+@medir_execucao("dados.carregar_historico_cache_ou_banco")
 @cache_data(ttl=30)
 def carregar_historico_completo():
     """Retorna todo o histórico, paginado no repositório Supabase."""

@@ -11,6 +11,7 @@ from datetime import date, datetime, timezone
 import math
 
 from services import database, transaction_service
+from services.performance import medir_execucao
 from utils.categoria import CATEGORIAS_OFICIAIS
 from utils.forma_pagamento import normalizar_forma_pagamento
 from utils.recorrencia import (
@@ -459,6 +460,7 @@ def materializar_recorrencia(recorrencia, ano, mes):
     }
 
 
+@medir_execucao("recorrencias.sincronizar")
 def sincronizar_recorrencias(ano, mes):
     """Materializa as recorrências elegíveis de uma competência mensal."""
     periodo = _normalizar_competencia_mensal(ano, mes)

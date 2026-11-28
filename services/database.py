@@ -1,6 +1,7 @@
 import pandas as pd
 
 from services.supabase_client import supabase
+from services.performance import medir_execucao
 
 
 TAMANHO_PAGINA_TRANSACOES = 500
@@ -69,6 +70,7 @@ def inserir_recorrencia(dados):
     return res.data[0] if res.data else None
 
 
+@medir_execucao("supabase.carregar_recorrencias")
 def carregar_recorrencias():
     res = (
         supabase
@@ -103,6 +105,7 @@ def atualizar_recorrencia(id_recorrencia, dados):
     return res.data[0] if res.data else None
 
 
+@medir_execucao("supabase.carregar_dados_competencia")
 def carregar_dados(mes, ano=None):
     query = supabase.table("transacoes").select("*")
 
@@ -116,6 +119,7 @@ def carregar_dados(mes, ano=None):
     return pd.DataFrame(res.data)
 
 
+@medir_execucao("supabase.carregar_historico_paginado")
 def carregar_historico_completo(tamanho_pagina=TAMANHO_PAGINA_TRANSACOES):
     """Lê todas as transações em páginas estáveis, sem depender do limite REST.
 
