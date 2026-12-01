@@ -110,7 +110,7 @@ def postgres_container():
         yield nome
     finally:
         subprocess.run(
-            ["docker", "rm", "-f", nome],
+            ["docker", "rm", "-f", "-v", nome],
             capture_output=True,
             text=True,
             check=False,
