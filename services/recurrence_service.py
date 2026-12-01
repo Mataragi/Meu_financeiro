@@ -11,6 +11,7 @@ from datetime import date, datetime, timezone
 import math
 
 from services import database, transaction_service
+from services.cache import cache_data, invalidar_cache
 from services.performance import medir_execucao
 from utils.categoria import CATEGORIAS_OFICIAIS
 from utils.forma_pagamento import normalizar_forma_pagamento
@@ -232,10 +233,13 @@ def _obter_recorrencia(id_recorrencia):
 def criar_recorrencia(dados):
     normalizados = normalizar_dados_recorrencia(dados)
     recorrencia = database.inserir_recorrencia(normalizados)
+    invalidar_cache(listar_recorrencias)
     return recorrencia or normalizados
 
 
+@cache_data(ttl=30)
 def listar_recorrencias():
+    """Lê regras com o mesmo TTL curto usado pelas consultas de transações."""
     return database.carregar_recorrencias()
 
 
@@ -249,6 +253,7 @@ def editar_recorrencia(id_recorrencia, dados):
     )
     normalizados["atualizado_em"] = datetime.now(timezone.utc).isoformat()
     atualizada = database.atualizar_recorrencia(id_normalizado, normalizados)
+    invalidar_cache(listar_recorrencias)
     return atualizada or {"id": id_normalizado, **normalizados}
 
 
@@ -283,6 +288,7 @@ def alterar_status_recorrencia(id_recorrencia, status_recorrencia):
         "atualizado_em": datetime.now(timezone.utc).isoformat(),
     }
     atualizada = database.atualizar_recorrencia(id_normalizado, dados)
+    invalidar_cache(listar_recorrencias)
     return atualizada or {"id": id_normalizado, **atual, **dados}
 
 

@@ -21,6 +21,8 @@ from utils.tipo_transacao import (
     normalizar_tipos_dataframe,
 )
 
+from services.performance import medir_calculo
+
 
 MESES_ORDEM = (
     "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
@@ -216,6 +218,7 @@ def referencia_da_competencia(ano: Any, mes: Any, hoje: date | None = None) -> d
     return date(ano_normalizado, numero_mes, monthrange(ano_normalizado, numero_mes)[1])
 
 
+@medir_calculo("posicao_financeira")
 def calcular_posicao_configurada(referencia: Any) -> PosicaoFinanceira | None:
     """Calcula a posição apenas quando existe saldo inicial configurado.
 

@@ -11,6 +11,8 @@ from utils.tipo_transacao import (
     normalizar_tipos_dataframe,
 )
 
+from services.performance import medir_calculo
+
 
 def formatar_data(valor):
     try:
@@ -41,6 +43,7 @@ def valor_seguro(valor):
         return None
 
 
+@medir_calculo("calcular_metricas")
 def calcular_metricas(df_base, saldo_abertura=None):
     if df_base.empty:
         return 0, 0, calcular_saldo_real(
@@ -138,6 +141,7 @@ def filtrar_categoria(df, categoria_view):
     return df[df["categoria"] == categoria_view]
 
 
+@medir_calculo("grafico_categorias")
 def preparar_dados_grafico_categorias(df):
     """Agrupa despesas usando exclusivamente a taxonomia oficial atual."""
     if df.empty or "valor" not in df.columns:

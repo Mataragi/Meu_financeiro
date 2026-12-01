@@ -1,4 +1,12 @@
--- A função é executada pelo event trigger PostgreSQL, não pela Data API.
--- Mantém a execução com o proprietário e remove o acesso direto aos papéis da API.
-revoke all on function public.rls_auto_enable()
-    from public, anon, authenticated, service_role;
+-- Restringe a execução da função auxiliar de RLS,
+-- caso ela exista nesta instalação.
+DO $$
+BEGIN
+    IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+        EXECUTE '
+            REVOKE ALL ON FUNCTION public.rls_auto_enable()
+            FROM PUBLIC, anon, authenticated, service_role
+        ';
+    END IF;
+END;
+$$;

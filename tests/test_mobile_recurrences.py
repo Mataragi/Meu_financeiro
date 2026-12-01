@@ -280,7 +280,9 @@ def test_listagem_usa_service_e_exibe_valor_nao_informado(monkeypatch):
     monkeypatch.setattr(component.st, "caption", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(component.st, "info", lambda *_args, **_kwargs: None)
 
-    component.render_mobile_recurrence_list()
+    # A lista é um fragmento; testa-se a renderização interna sem o runtime
+    # parcial do Streamlit.
+    component.render_mobile_recurrence_list.__wrapped__()
 
     assert any("Valor não informado" in texto for texto in exibicoes)
 

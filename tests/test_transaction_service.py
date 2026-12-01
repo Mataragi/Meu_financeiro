@@ -264,6 +264,31 @@ def test_ocorrencia_recorrente_credito_aplica_invariante_central(
     assert registro["recorrencia_id"] == 12
 
 
+def test_ocorrencia_recorrente_existente_nao_invalida_cache_de_transacoes(
+    transaction_service,
+):
+    service, repository = transaction_service
+    repository.inserir_transacao_recorrencia = lambda _dados: types.SimpleNamespace(
+        data=[]
+    )
+
+    service.inserir_ocorrencia_recorrencia({
+        "recorrencia_id": 12,
+        "competencia_ocorrencia": "2026-09-01",
+        "ano": 2026,
+        "mes": "SETEMBRO",
+        "descricao": "Internet",
+        "valor": 100.0,
+        "tipo": "Despesa",
+        "status": STATUS_PENDENTE,
+        "categoria": "Utilidades",
+        "forma_pagamento": "PIX",
+        "data_transacao": "2026-09-10",
+    })
+
+    assert repository.cache_invalidations == []
+
+
 def test_normalizacao_rejeita_pendente_com_data_de_liquidacao(transaction_service):
     service, _ = transaction_service
 

@@ -635,7 +635,12 @@ def inserir_ocorrencia_recorrencia(dados):
     dados_normalizados["competencia_ocorrencia"] = competencia_normalizada
 
     resposta = database.inserir_transacao_recorrencia(dados_normalizados)
-    _invalidar_caches_transacoes()
+    # O repositório usa ``ON CONFLICT DO NOTHING`` para manter a
+    # materialização idempotente. Uma ocorrência já existente não modifica
+    # dados e, portanto, não deve descartar os snapshots válidos da
+    # competência e do histórico em todos os reruns completos.
+    if getattr(resposta, "data", None):
+        _invalidar_caches_transacoes()
     return resposta
 
 

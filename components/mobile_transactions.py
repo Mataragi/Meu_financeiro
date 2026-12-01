@@ -24,7 +24,7 @@ from components.mobile_helpers import (
     valor_seguro,
     vencimento_seguro,
 )
-from services.performance import medir_execucao
+from services.performance import medir_execucao, medir_interacao
 from services.transaction_service import (
     atualizar_registro,
     calcular_competencia_credito,
@@ -280,6 +280,7 @@ def _render_preview_parcelas(previsao):
 
 
 @st.fragment
+@medir_interacao("formulario_transacao")
 @medir_execucao("ui.formulario_transacao")
 def render_mobile_transaction_form(ano, mes):
     if "show_form" not in st.session_state:
@@ -856,6 +857,7 @@ def _render_category_expense_chart(df_lista, categoria_view):
 
 
 @st.fragment
+@medir_interacao("timeline_renderizar")
 @medir_execucao("ui.timeline_renderizar")
 def render_mobile_transaction_list(
     df_base,

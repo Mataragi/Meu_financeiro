@@ -1,8 +1,10 @@
 from contextlib import nullcontext
 
 import pandas as pd
+import streamlit as st
+from streamlit.testing.v1 import AppTest
 
-from components import mobile
+from components import mobile, mobile_debts
 from components import mobile_actions, mobile_transactions
 from components.mobile_helpers import valor_seguro
 from utils.formatacao import formatar_valor_exibicao
@@ -62,21 +64,8 @@ def test_mobile_compose_recorrencias_uma_vez_na_ordem_aprovada(monkeypatch):
         "render_mobile_recurrence_list",
         lambda: eventos.append("recorrencias"),
     )
-    monkeypatch.setattr(
-        mobile,
-        "render_mobile_transaction_actions",
-        lambda df, mes: eventos.append(("acoes", mes)),
-    )
-    monkeypatch.setattr(
-        mobile,
-        "render_mobile_tools",
-        lambda: eventos.append("ferramentas"),
-    )
-    monkeypatch.setattr(
-        mobile,
-        "render_mobile_debts",
-        lambda: eventos.append("dividas"),
-    )
+    # A sidebar é validada com os decorators reais em AppTest separado.
+    monkeypatch.setattr(mobile, "_render_mobile_sidebar_actions", lambda *_args: None)
     monkeypatch.setattr(mobile.st, "divider", lambda: None)
     monkeypatch.setattr(mobile.st, "markdown", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(mobile.st, "container", lambda **_kwargs: nullcontext())
@@ -96,13 +85,90 @@ def test_mobile_compose_recorrencias_uma_vez_na_ordem_aprovada(monkeypatch):
         ("nova_transacao", 2026, "OUTUBRO"),
         "historico",
         ("transacoes", "OUTUBRO", "Todos", "Todos"),
-        ("acoes", "OUTUBRO"),
-        "ferramentas",
-        "dividas",
     ]
     assert "nova_recorrencia" not in eventos
     assert "recorrencias" not in eventos
     assert sum(1 for evento in eventos if isinstance(evento, tuple) and evento[0] == "sincronizar") == 1
+
+
+def test_sidebar_fragments_reais_renderizam_na_sidebar(monkeypatch):
+    """Exercita a composição real ``with st.sidebar`` + ``st.fragment``.
+
+    Os renderizadores internos são sondas sem I/O para verificar a fronteira
+    de composição sem depender de Supabase.
+    """
+    def renderizar_acoes(_df, _mes):
+        st.session_state["sonda_acoes"] = st.session_state.get("sonda_acoes", 0) + 1
+        st.button("Sonda ações", key="sonda_acoes_botao")
+
+    def renderizar_ferramentas():
+        st.session_state["sonda_ferramentas"] = (
+            st.session_state.get("sonda_ferramentas", 0) + 1
+        )
+        st.button("Sonda ferramentas", key="sonda_ferramentas_botao")
+
+    def renderizar_dividas():
+        st.session_state["sonda_dividas"] = st.session_state.get("sonda_dividas", 0) + 1
+        st.button("Sonda dívidas", key="sonda_dividas_botao")
+
+    monkeypatch.setattr(mobile, "render_mobile_transaction_actions", renderizar_acoes)
+    monkeypatch.setattr(mobile, "render_mobile_tools", renderizar_ferramentas)
+    monkeypatch.setattr(mobile, "render_mobile_debts", renderizar_dividas)
+
+    def renderizar_sidebar():
+        import pandas as pd
+
+        from components import mobile as mobile_component
+
+        mobile_component._render_mobile_sidebar_actions(pd.DataFrame(), "OUTUBRO")
+
+    app = AppTest.from_function(renderizar_sidebar).run()
+
+    assert not app.exception
+    assert app.button("sonda_acoes_botao").label == "Sonda ações"
+    assert app.button("sonda_ferramentas_botao").label == "Sonda ferramentas"
+    assert app.button("sonda_dividas_botao").label == "Sonda dívidas"
+    assert app.session_state["sonda_acoes"] == 1
+    assert app.session_state["sonda_ferramentas"] == 1
+    assert app.session_state["sonda_dividas"] == 1
+
+    app.button("sonda_acoes_botao").click().run()
+
+    assert not app.exception
+    # AppTest executa o script inteiro em ``run()`` e não reproduz o rerun
+    # parcial do navegador. O teste valida composição e interação sem erro;
+    # o isolamento é garantido pelo contrato de st.fragment em produção.
+    assert app.session_state["sonda_acoes"] == 2
+    assert app.session_state["sonda_ferramentas"] == 2
+    assert app.session_state["sonda_dividas"] == 2
+
+
+def test_sidebar_fragments_reais_expoem_controles_mobile(monkeypatch):
+    """Renderiza os componentes reais sem leitura externa de dívidas."""
+    monkeypatch.setattr(
+        mobile_debts,
+        "carregar_dividas_informais",
+        lambda: pd.DataFrame(),
+    )
+
+    def renderizar_sidebar():
+        import pandas as pd
+
+        from components import mobile as mobile_component
+
+        mobile_component._render_mobile_sidebar_actions(pd.DataFrame(), "OUTUBRO")
+
+    app = AppTest.from_function(renderizar_sidebar).run()
+
+    assert not app.exception
+    assert app.button("preparar_backup_mobile").label == "📦 Gerar backup"
+    assert any(item.label == "💾 Salvar dívida" for item in app.button)
+    assert {item.label for item in app.expander} >= {
+        "✅ Dar baixa",
+        "🗑️ Excluir registros",
+        "⚙️ Ferramentas",
+        "🤝 Dívidas informais",
+    }
 
 
 def test_fluxo_recorrencias_exibe_apenas_gestao_de_regras(monkeypatch):

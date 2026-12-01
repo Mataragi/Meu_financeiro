@@ -9,6 +9,8 @@ import pandas as pd
 from utils.forma_pagamento import normalizar_forma_pagamento
 from utils.status import STATUS_PAGO, STATUS_PENDENTE
 
+from services.performance import medir_calculo
+
 
 MESES_NUMERO = {
     "JANEIRO": 1,
@@ -122,6 +124,7 @@ def preparar_pendentes_por_vencimento(df_competencia):
     return dados
 
 
+@medir_calculo("preparar_timeline")
 def preparar_timeline_unificada(df_historico, ano, mes, status_view="Todos"):
     """Combina eventos realizados e obrigações previstas sem confundir datas.
 

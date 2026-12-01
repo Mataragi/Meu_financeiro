@@ -18,7 +18,7 @@ from components.mobile_transactions import (
     render_mobile_transaction_list,
 )
 from services import recurrence_service
-from services.performance import medir_execucao
+from services.performance import medir_execucao, medir_interacao
 from services.disponibilidade_service import (
     carregar_saldo_inicial,
     salvar_saldo_inicial,
@@ -582,16 +582,49 @@ def _carregar_dados_da_competencia(ano, mes):
     return carregar_dados(mes, ano)
 
 
-@medir_execucao("ui.render_mobile_sidebar_actions")
+@st.fragment
+@medir_interacao("sidebar_acoes_transacoes")
+@medir_execucao("ui.sidebar_acoes_transacoes")
+def _render_mobile_transaction_actions_fragment(df_base, mes):
+    """Isola ações de transações dos demais controles da barra lateral."""
+    st.markdown("## ⚙️ Ações")
+    render_mobile_transaction_actions(df_base, mes)
+
+
+@st.fragment
+@medir_interacao("sidebar_ferramentas")
+@medir_execucao("ui.sidebar_ferramentas")
+def _render_mobile_tools_fragment():
+    """Mantém backup/restauração fora das interações de transações."""
+    render_mobile_tools()
+
+
+@st.fragment
+@medir_interacao("sidebar_dividas")
+@medir_execucao("ui.sidebar_dividas")
+def _render_mobile_debts_fragment():
+    """Mantém a leitura de dívidas fora dos outros fragmentos da barra."""
+    with st.expander("🤝 Dívidas informais"):
+        render_mobile_debts()
+
+
 def _render_mobile_sidebar_actions(df_base, mes):
+    """Compõe fragmentos independentes para os controles da barra lateral.
+
+    Expanders, seleções e formulários da barra não precisam recarregar a
+    competência, sincronizar recorrências ou recalcular os indicadores. As
+    operações que persistem dados mantêm seus ``st.rerun()`` explícitos e,
+    portanto, continuam atualizando a aplicação inteira após o sucesso.
+    """
+    # Fragments não podem abrir a sidebar: o contexto precisa ser criado
+    # pelo chamador para que os widgets permaneçam no corpo de cada fragment.
     with st.sidebar:
-        st.markdown("## ⚙️ Ações")
-        render_mobile_transaction_actions(df_base, mes)
-        render_mobile_tools()
-        with st.expander("🤝 Dívidas informais"):
-            render_mobile_debts()
+        _render_mobile_transaction_actions_fragment(df_base, mes)
+        _render_mobile_tools_fragment()
+        _render_mobile_debts_fragment()
 
 
+@medir_interacao("rerun_completo")
 @medir_execucao("app.rerun_completo")
 def render_mobile():
     _render_select_style()

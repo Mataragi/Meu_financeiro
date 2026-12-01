@@ -92,3 +92,65 @@ def test_ambiente_demo_rejeita_url_igual_a_producao(monkeypatch):
 
     with pytest.raises(RuntimeError, match="mesmo projeto Supabase"):
         supabase_client._configuracao_supabase()
+
+
+def test_ambiente_local_usa_variaveis_proprias_sem_consultar_secrets(monkeypatch):
+    class SecretsProibidos:
+        def get(self, *args, **kwargs):
+            raise AssertionError("Ambiente local não pode consultar st.secrets")
+
+        def __getitem__(self, chave):
+            raise AssertionError("Ambiente local não pode consultar st.secrets")
+
+    monkeypatch.setenv("FINANCEIRO_PRO_ENV", "local")
+    monkeypatch.setenv(
+        "FINANCEIRO_PRO_LOCAL_SUPABASE_URL",
+        "http://127.0.0.1:54321/",
+    )
+    monkeypatch.setenv("FINANCEIRO_PRO_LOCAL_SUPABASE_KEY", "local-secret-key")
+    monkeypatch.setattr(supabase_client.st, "secrets", SecretsProibidos())
+
+    assert supabase_client._configuracao_supabase() == (
+        "http://127.0.0.1:54321",
+        "local-secret-key",
+    )
+
+
+@pytest.mark.parametrize(
+    "variavel",
+    [
+        "FINANCEIRO_PRO_LOCAL_SUPABASE_URL",
+        "FINANCEIRO_PRO_LOCAL_SUPABASE_KEY",
+    ],
+)
+def test_ambiente_local_exige_url_e_chave(monkeypatch, variavel):
+    monkeypatch.setenv("FINANCEIRO_PRO_ENV", "local")
+    monkeypatch.setenv(
+        "FINANCEIRO_PRO_LOCAL_SUPABASE_URL",
+        "http://127.0.0.1:54321",
+    )
+    monkeypatch.setenv("FINANCEIRO_PRO_LOCAL_SUPABASE_KEY", "local-secret-key")
+    monkeypatch.setenv(variavel, "")
+
+    with pytest.raises(RuntimeError, match="Ambiente local selecionado"):
+        supabase_client._configuracao_supabase()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://127.0.0.1:54321",
+        "http://supabase.example:54321",
+        "http://127.0.0.1:54322",
+        "http://user:pass@127.0.0.1:54321",
+        "http://127.0.0.1:54321/extra",
+        "http://127.0.0.1:54321?redirect=remote",
+    ],
+)
+def test_ambiente_local_rejeita_url_fora_do_endpoint_local(monkeypatch, url):
+    monkeypatch.setenv("FINANCEIRO_PRO_ENV", "local")
+    monkeypatch.setenv("FINANCEIRO_PRO_LOCAL_SUPABASE_URL", url)
+    monkeypatch.setenv("FINANCEIRO_PRO_LOCAL_SUPABASE_KEY", "local-secret-key")
+
+    with pytest.raises(RuntimeError, match="somente a API Supabase em loopback"):
+        supabase_client._configuracao_supabase()

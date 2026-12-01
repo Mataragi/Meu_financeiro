@@ -5,7 +5,7 @@ import streamlit as st
 
 from components.mobile_helpers import formatar_data
 from services import recurrence_service
-from services.performance import medir_execucao
+from services.performance import medir_execucao, medir_interacao
 from utils.categoria import CATEGORIAS_OFICIAIS
 from utils.forma_pagamento import FORMAS_PAGAMENTO
 from utils.formatacao import formatar_valor_exibicao
@@ -121,6 +121,8 @@ def _criar_recorrencia(dados):
     return True
 
 
+@st.fragment
+@medir_interacao("formulario_recorrencia")
 @medir_execucao("ui.formulario_recorrencia")
 def render_mobile_recurrence_form():
     if "recurrence_form_open" not in st.session_state:
@@ -375,6 +377,8 @@ def _render_recorrencia_card(registro):
             _render_edicao_recorrencia(registro)
 
 
+@st.fragment
+@medir_interacao("lista_recorrencias")
 @medir_execucao("ui.lista_recorrencias")
 def render_mobile_recurrence_list():
     st.markdown("### 🔄 Recorrências")
