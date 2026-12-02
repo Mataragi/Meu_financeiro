@@ -998,3 +998,50 @@ def render_mobile_transaction_list(
         st.info("Nenhum lançamento encontrado neste período e nos filtros selecionados.")
         return
 
+    if "categoria" not in df_lista.columns:
+        df_lista["categoria"] = "Sem categoria"
+
+    inicio_render_lista = perf_counter()
+    dias_semana = (
+        "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+        "sexta-feira", "sábado", "domingo",
+    )
+    for chave_grupo, grupo in df_lista.groupby(
+        "_timeline_group_key", sort=False, dropna=False
+    ):
+        if chave_grupo == "__PAGO_SEM_DATA_LIQUIDACAO__":
+            titulo_data = "Pagos sem data de liquidação"
+        elif chave_grupo == "__PENDENTE_SEM_DATA_CADASTRO__":
+            titulo_data = "Pendentes sem data de cadastro"
+        else:
+            data_grupo = date.fromisoformat(str(chave_grupo))
+            titulo_data = (
+                f"{dias_semana[data_grupo.weekday()]}, "
+                f"{data_grupo:%d/%m/%Y}"
+            ).capitalize()
+        st.markdown(f"**{titulo_data}**")
+        for _, row in grupo.iterrows():
+            registro = row.to_dict()
+            registro_id = registro.get("id")
+            titulo = str(registro.get("descricao", "Sem descrição"))
+            valor = formatar_valor_exibicao(registro.get("valor"))
+            status = str(registro.get("status", ""))
+            tipo = str(registro.get("tipo") or TIPO_DESPESA)
+            icon = ICONS_BY_CATEGORY.get(
+                str(registro.get("categoria") or "Sem categoria"),
+                "📌",
+            )
+            valor_prefixo = "+ " if tipo == TIPO_RECEITA else "− "
+
+            transacao = st.expander(
+                f"{icon}  {titulo}  ·  {valor_prefixo}{valor}  ·  {status}",
+                key=f"transacao_expander_{registro_id}",
+                on_change="rerun",
+            )
+            _render_transaction_expander_content(transacao, registro)
+    print(
+        f"[PERF] etapa=timeline.renderizar_lista "
+        f"duracao_ms={(perf_counter() - inicio_render_lista) * 1000:.2f} "
+        f"registros={len(df_lista)} grupos={df_lista['_timeline_group_key'].nunique(dropna=False)}",
+        flush=True,
+    )

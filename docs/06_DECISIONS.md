@@ -998,3 +998,53 @@ Algumas decisões ainda dependem da evolução do projeto:
 - persistência definitiva do saldo de abertura;
 - política de auditoria para registros históricos de `Fechamento`;
 - comportamento de alterações retroativas entre ciclos;
+- contas e transferências entre contas próprias;
+- migração histórica da forma de pagamento;
+- múltiplos cartões, caso essa necessidade seja incorporada ao domínio futuramente.
+
+Essas decisões serão registradas quando forem oficialmente aprovadas.
+
+---
+
+# 7. Processo para novas decisões
+
+Sempre que uma decisão impactar arquitetura, banco de dados, experiência do usuário, regras de negócio ou organização do projeto, ela deverá ser registrada neste documento.
+
+---
+
+# 8. Princípios
+
+As decisões do Financeiro Pro devem seguir:
+
+- Simplicidade.
+- Clareza.
+- Escalabilidade.
+- Manutenibilidade.
+- Baixo acoplamento.
+- Alto reaproveitamento.
+
+---
+
+---
+
+## DEC-035
+### Excluir uma regra de recorrência preserva os lançamentos já materializados.
+
+**Status:** aprovada e implementada na interface Mobile e no banco local.
+
+- A exclusão remove definitivamente a regra da tabela `recorrencias`.
+- As transações já geradas permanecem em `transacoes`, sem alteração de valor, tipo, categoria, forma de pagamento, status, datas ou competência financeira.
+- Antes da exclusão, a operação desvincula `recorrencia_id` e `competencia_ocorrencia` das ocorrências históricas, que passam a ser transações independentes.
+- Desvinculação e exclusão são executadas em uma única função/transação PostgreSQL (`excluir_recorrencia`), evitando estado parcial.
+- A interface exige confirmação explícita e informa que o vínculo com a regra será removido.
+- Cancelar continua sendo uma alternativa diferente: interrompe novas ocorrências, mas mantém a regra cancelada disponível na listagem.
+
+**Justificativa:** permitir remover regras de teste ou regras que deixaram de ser necessárias sem apagar o histórico financeiro nem manter registros de configuração ocupando a listagem.
+
+---
+
+# 9. Considerações Finais
+
+O objetivo deste documento não é impedir mudanças. É garantir que toda mudança importante seja consciente, registrada e compreendida.
+
+---
