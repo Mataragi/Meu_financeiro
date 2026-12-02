@@ -486,9 +486,14 @@ Exemplos
 
 Responsável pelas regras de geração automática.
 
-Não armazenará pagamentos.
+Não armazena pagamentos; as ocorrências materializadas permanecem em
+`transacoes` como fatos financeiros independentes.
 
-Apenas regras.
+Na exclusão de uma regra, a RPC `excluir_recorrencia(bigint)` desvincula
+atomicamente as ocorrências históricas (`recorrencia_id` e
+`competencia_ocorrencia` tornam-se nulos) e remove somente a regra. Os
+lançamentos, seus valores, datas e status são preservados. A função é restrita
+a `service_role`; consulte a DEC-035.
 
 ---
 

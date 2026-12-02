@@ -306,3 +306,72 @@ def test_card_nao_exibe_nan_nem_decimal_no_dia(monkeypatch):
     assert any("Dia 10" in texto for texto in captions)
     assert any("Vencimento: sem vencimento" in texto for texto in captions)
     assert all("10.0" not in texto and "nan" not in texto.casefold() for texto in captions)
+
+
+def test_exclusao_de_recorrencia_exige_confirmacao_e_preserva_historico(monkeypatch):
+    excluir = Mock(return_value=2)
+    monkeypatch.setattr(component.recurrence_service, "excluir_recorrencia", excluir)
+
+    def render_card():
+        from components import mobile_recurrences
+
+        mobile_recurrences._render_recorrencia_card(
+            {
+                "id": 1,
+                "descricao": "Internet",
+                "valor": 100.0,
+                "tipo": "Despesa",
+                "categoria": "Utilidades",
+                "forma_pagamento": "PIX",
+                "vencimento": 10,
+                "periodicidade": "Mensal",
+                "dia_programado": 10,
+                "data_inicio": "2026-10-01",
+                "data_fim": None,
+                "status_recorrencia": "Ativa",
+            }
+        )
+
+    app = AppTest.from_function(render_card).run()
+    app.button("excluir_recorrencia_1").click().run()
+
+    assert app.error
+    assert "A regra será excluída definitivamente" in app.error[0].value
+    excluir.assert_not_called()
+
+    app.button("confirmar_excluir_rec_1").click().run()
+
+    excluir.assert_called_once_with(1)
+    assert "confirmar_excluir_recorrencia_id" not in app.session_state
+
+
+def test_cancelar_confirmacao_de_exclusao_nao_exclui(monkeypatch):
+    excluir = Mock()
+    monkeypatch.setattr(component.recurrence_service, "excluir_recorrencia", excluir)
+
+    def render_card():
+        from components import mobile_recurrences
+
+        mobile_recurrences._render_recorrencia_card(
+            {
+                "id": 1,
+                "descricao": "Internet",
+                "valor": 100.0,
+                "tipo": "Despesa",
+                "categoria": "Utilidades",
+                "forma_pagamento": "PIX",
+                "vencimento": 10,
+                "periodicidade": "Mensal",
+                "dia_programado": 10,
+                "data_inicio": "2026-10-01",
+                "data_fim": None,
+                "status_recorrencia": "Ativa",
+            }
+        )
+
+    app = AppTest.from_function(render_card).run()
+    app.button("excluir_recorrencia_1").click().run()
+    app.button("manter_exclusao_rec_1").click().run()
+
+    excluir.assert_not_called()
+    assert "confirmar_excluir_recorrencia_id" not in app.session_state

@@ -366,11 +366,70 @@ def _render_recorrencia_card(registro):
         if status != STATUS_RECORRENCIA_CANCELADA:
             if st.button("Cancelar recorrência", key=f"cancelar_recorrencia_{recorrencia_id}"):
                 st.session_state["confirmar_cancelar_recorrencia_id"] = recorrencia_id
+                st.session_state.pop("confirmar_excluir_recorrencia_id", None)
         if st.session_state.get("confirmar_cancelar_recorrencia_id") == recorrencia_id:
             st.warning("Novas ocorrências serão interrompidas; lançamentos existentes serão preservados.")
-            if st.button("Confirmar cancelamento", key=f"confirmar_cancelar_rec_{recorrencia_id}"):
+            col_confirmar, col_manter = st.columns(2)
+            with col_confirmar:
+                confirmar_cancelamento = st.button(
+                    "Confirmar cancelamento",
+                    key=f"confirmar_cancelar_rec_{recorrencia_id}",
+                )
+            with col_manter:
+                manter_recorrencia = st.button(
+                    "Manter",
+                    key=f"manter_recorrencia_{recorrencia_id}",
+                )
+            if confirmar_cancelamento:
                 recurrence_service.cancelar_recorrencia(recorrencia_id)
                 st.session_state.pop("confirmar_cancelar_recorrencia_id", None)
+                st.rerun()
+            if manter_recorrencia:
+                st.session_state.pop("confirmar_cancelar_recorrencia_id", None)
+                st.rerun()
+
+        if st.button(
+            "🗑️ Excluir recorrência",
+            key=f"excluir_recorrencia_{recorrencia_id}",
+        ):
+            st.session_state["confirmar_excluir_recorrencia_id"] = recorrencia_id
+            st.session_state.pop("confirmar_cancelar_recorrencia_id", None)
+
+        if st.session_state.get("confirmar_excluir_recorrencia_id") == recorrencia_id:
+            st.error(
+                "A regra será excluída definitivamente. Lançamentos já gerados "
+                "serão preservados como registros independentes, mas perderão "
+                "o vínculo com esta recorrência."
+            )
+            col_excluir, col_manter = st.columns(2)
+            with col_excluir:
+                confirmar_exclusao = st.button(
+                    "Confirmar exclusão",
+                    key=f"confirmar_excluir_rec_{recorrencia_id}",
+                    type="primary",
+                )
+            with col_manter:
+                manter_exclusao = st.button(
+                    "Não excluir",
+                    key=f"manter_exclusao_rec_{recorrencia_id}",
+                )
+            if confirmar_exclusao:
+                try:
+                    quantidade = recurrence_service.excluir_recorrencia(
+                        recorrencia_id
+                    )
+                except ValueError as exc:
+                    st.error(str(exc))
+                    return
+                st.session_state.pop("confirmar_excluir_recorrencia_id", None)
+                st.session_state.pop("editando_recorrencia_id", None)
+                st.success(
+                    "Recorrência excluída. "
+                    f"{quantidade} lançamento(s) histórico(s) preservado(s)."
+                )
+                st.rerun()
+            if manter_exclusao:
+                st.session_state.pop("confirmar_excluir_recorrencia_id", None)
                 st.rerun()
 
         if st.session_state.get("editando_recorrencia_id") == recorrencia_id:

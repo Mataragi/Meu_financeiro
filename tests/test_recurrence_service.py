@@ -53,6 +53,13 @@ class FakeRecurrenceRepository:
         self.atualizacoes.append((id_recorrencia, dados))
         return registro
 
+    def excluir_recorrencia(self, id_recorrencia):
+        registro = self.carregar_recorrencia(id_recorrencia)
+        if registro is None:
+            raise ValueError("Recorrência não encontrada.")
+        self.registros.remove(registro)
+        return 3
+
 
 @pytest.fixture
 def recurrence_repository(monkeypatch):
@@ -258,6 +265,29 @@ def test_recorrencia_ativa_pode_ser_cancelada(recurrence_repository):
     assert len(recurrence_repository.registros) == 1
 
 
+def test_excluir_recorrencia_remove_regra_e_retorna_ocorrencias_preservadas(
+    recurrence_repository, monkeypatch
+):
+    criada = service.criar_recorrencia(_dados_recorrencia())
+    invalidacoes = []
+    monkeypatch.setattr(
+        service, "invalidar_cache", lambda funcao: invalidacoes.append(funcao)
+    )
+
+    quantidade = service.excluir_recorrencia(criada["id"])
+
+    assert quantidade == 3
+    assert recurrence_repository.registros == []
+    assert invalidacoes == [service.listar_recorrencias]
+
+
+def test_excluir_recorrencia_inexistente_nao_chama_repository(recurrence_repository):
+    with pytest.raises(ValueError, match="não encontrada"):
+        service.excluir_recorrencia(999)
+
+    assert recurrence_repository.registros == []
+
+
 def test_recorrencia_cancelada_nao_volta_para_ativa(recurrence_repository):
     criada = service.criar_recorrencia(_dados_recorrencia())
     service.cancelar_recorrencia(criada["id"])
@@ -378,6 +408,30 @@ def test_repository_configura_upsert_atomico_para_chave_da_ocorrencia(monkeypatc
             "on_conflict": "recorrencia_id,competencia_ocorrencia",
             "ignore_duplicates": True,
         },
+    }
+
+
+def test_repository_excluir_recorrencia_chama_rpc_atomica(monkeypatch):
+    chamadas = {}
+
+    class FakeRPC:
+        def execute(self):
+            return SimpleNamespace(data=4)
+
+    class FakeSupabase:
+        def rpc(self, nome, parametros):
+            chamadas["nome"] = nome
+            chamadas["parametros"] = parametros
+            return FakeRPC()
+
+    monkeypatch.setattr(database, "supabase", FakeSupabase())
+
+    quantidade = database.excluir_recorrencia(42)
+
+    assert quantidade == 4
+    assert chamadas == {
+        "nome": "excluir_recorrencia",
+        "parametros": {"p_recorrencia_id": 42},
     }
 
 

@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 27 de novembro de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -668,9 +668,15 @@ Pausada e Cancelada, e materializar ocorrências de forma idempotente na
 competência correspondente. As ocorrências concretas continuam sendo
 transações independentes na tabela `transacoes`.
 
+A exclusão definitiva remove a regra, mas preserva os lançamentos já gerados
+como transações independentes. A operação desvincula `recorrencia_id` e
+`competencia_ocorrencia` de forma atômica antes de remover a regra; nenhum valor,
+data, status ou outro dado financeiro do lançamento é apagado. A interface
+exige confirmação explícita e informa essa consequência antes da exclusão.
+
 Limites atuais: periodicidade mensal; não representa parcelamento; alterações
 na regra não devem reescrever automaticamente ocorrências já materializadas.
-Consulte a DEC-025 e a documentação técnica da Sprint de Recorrências.
+Consulte as DEC-025 e DEC-035 e a migration de exclusão atômica.
 
 ---
 

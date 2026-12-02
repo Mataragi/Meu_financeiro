@@ -105,6 +105,15 @@ def atualizar_recorrencia(id_recorrencia, dados):
     return res.data[0] if res.data else None
 
 
+def excluir_recorrencia(id_recorrencia):
+    """Remove a regra e desvincula atomicamente suas ocorrências históricas."""
+    resposta = supabase.rpc(
+        "excluir_recorrencia",
+        {"p_recorrencia_id": id_recorrencia},
+    ).execute()
+    return int(resposta.data or 0)
+
+
 @medir_execucao("supabase.carregar_dados_competencia")
 def carregar_dados(mes, ano=None):
     query = supabase.table("transacoes").select("*")

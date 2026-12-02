@@ -313,6 +313,18 @@ def cancelar_recorrencia(id_recorrencia):
     )
 
 
+def excluir_recorrencia(id_recorrencia):
+    """Exclui a regra sem apagar lançamentos já materializados.
+
+    O banco desvincula as ocorrências históricas e remove a regra em uma
+    única transação PostgreSQL. Os lançamentos permanecem independentes.
+    """
+    id_normalizado, _atual = _obter_recorrencia(id_recorrencia)
+    ocorrencias_preservadas = database.excluir_recorrencia(id_normalizado)
+    invalidar_cache(listar_recorrencias)
+    return ocorrencias_preservadas
+
+
 def _normalizar_competencia_ocorrencia(valor):
     if isinstance(valor, str) and len(valor.strip()) == 7:
         valor = valor.strip() + "-01"

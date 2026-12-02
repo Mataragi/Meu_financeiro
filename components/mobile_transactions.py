@@ -1,6 +1,7 @@
 from datetime import date
 from html import escape
 from textwrap import dedent
+from time import perf_counter
 
 import altair as alt
 import pandas as pd
@@ -810,8 +811,29 @@ def _render_transaction_actions(registro):
         _render_duplicacao_inline(registro)
 
 
+def _render_transaction_expander_content(transacao, registro):
+    """Renderiza detalhes e ações somente quando o expander está aberto.
+
+    Streamlit 1.56 oferece execução preguiçosa via on_change="rerun" e
+    ExpanderContainer.open. Isso evita criar dezenas de widgets ocultos
+    para lançamentos que o usuário não abriu.
+    """
+    if not transacao.open:
+        return
+
+    with transacao:
+        _render_transaction_summary(registro)
+        _render_transaction_actions(registro)
+
+
 def _render_category_expense_chart(df_lista, categoria_view):
+    inicio_preparo = perf_counter()
     dados_grafico = preparar_dados_grafico_categorias(df_lista)
+    print(
+        f"[PERF] etapa=timeline.grafico_preparar_dados "
+        f"duracao_ms={(perf_counter() - inicio_preparo) * 1000:.2f}",
+        flush=True,
+    )
     if dados_grafico.empty:
         st.info("Não há despesas com valores para compor o gráfico.")
         return
@@ -853,7 +875,13 @@ def _render_category_expense_chart(df_lista, categoria_view):
         )
         .properties(height=altura)
     )
-    st.altair_chart(grafico, use_container_width=True)
+    inicio_render = perf_counter()
+    st.altair_chart(grafico, width="stretch")
+    print(
+        f"[PERF] etapa=timeline.grafico_renderizar "
+        f"duracao_ms={(perf_counter() - inicio_render) * 1000:.2f}",
+        flush=True,
+    )
 
 
 @st.fragment
@@ -899,24 +927,37 @@ def render_mobile_transaction_list(
         return
 
     origem = df_historico if df_historico is not None else df_base
+    inicio_preparo = perf_counter()
     df_lista, _ = preparar_timeline_unificada(
         origem,
         ano,
         mes,
         status_view=status_view,
     )
+    print(
+        f"[PERF] etapa=timeline.preparar_eventos "
+        f"duracao_ms={(perf_counter() - inicio_preparo) * 1000:.2f}",
+        flush=True,
+    )
 
+    inicio_filtros = perf_counter()
     df_lista = filtrar_tipo(df_lista, tipo_view)
     df_lista = filtrar_categoria(df_lista, categoria_view)
     df_lista = filtrar_forma_pagamento(df_lista, forma_pagamento_view)
     if busca:
         df_lista = filtrar_busca(df_lista, busca)
+    print(
+        f"[PERF] etapa=timeline.filtros_lista "
+        f"duracao_ms={(perf_counter() - inicio_filtros) * 1000:.2f}",
+        flush=True,
+    )
 
     # O gráfico representa a competência selecionada, não o recorte
     # cronológico do extrato. A Timeline usa o histórico completo e datas de
     # evento; o gráfico usa os lançamentos da competência carregados em df_base.
     # Assim, pagamentos antigos sem data_liquidacao não desaparecem do total
     # mensal apenas porque sua data de operação/liquidação é diferente.
+    inicio_filtros_grafico = perf_counter()
     df_grafico = df_base.copy()
     df_grafico = filtrar_status(df_grafico, status_view)
     df_grafico = filtrar_tipo(df_grafico, tipo_view)
@@ -924,6 +965,11 @@ def render_mobile_transaction_list(
     df_grafico = filtrar_forma_pagamento(df_grafico, forma_pagamento_view)
     if busca:
         df_grafico = filtrar_busca(df_grafico, busca)
+    print(
+        f"[PERF] etapa=timeline.filtros_grafico "
+        f"duracao_ms={(perf_counter() - inicio_filtros_grafico) * 1000:.2f}",
+        flush=True,
+    )
 
     _render_category_expense_chart(df_grafico, categoria_view)
 
@@ -952,45 +998,3 @@ def render_mobile_transaction_list(
         st.info("Nenhum lançamento encontrado neste período e nos filtros selecionados.")
         return
 
-    if "categoria" not in df_lista.columns:
-        df_lista["categoria"] = "Sem categoria"
-
-    dias_semana = (
-        "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
-        "sexta-feira", "sábado", "domingo",
-    )
-    for chave_grupo, grupo in df_lista.groupby(
-        "_timeline_group_key", sort=False, dropna=False
-    ):
-        if chave_grupo == "__PAGO_SEM_DATA_LIQUIDACAO__":
-            titulo_data = "Pagos sem data de liquidação"
-        elif chave_grupo == "__PENDENTE_SEM_DATA_CADASTRO__":
-            titulo_data = "Pendentes sem data de cadastro"
-        else:
-            data_grupo = date.fromisoformat(str(chave_grupo))
-            titulo_data = (
-                f"{dias_semana[data_grupo.weekday()]}, "
-                f"{data_grupo:%d/%m/%Y}"
-            ).capitalize()
-        st.markdown(f"**{titulo_data}**")
-        for _, row in grupo.iterrows():
-            registro = row.to_dict()
-            registro_id = registro.get("id")
-            titulo = str(registro.get("descricao", "Sem descrição"))
-            valor = formatar_valor_exibicao(registro.get("valor"))
-            status = str(registro.get("status", ""))
-            tipo = str(registro.get("tipo") or TIPO_DESPESA)
-            icon = ICONS_BY_CATEGORY.get(
-                str(registro.get("categoria") or "Sem categoria"),
-                "📌",
-            )
-            valor_prefixo = "+ " if tipo == TIPO_RECEITA else "− "
-
-            transacao = st.expander(
-                f"{icon}  {titulo}  ·  {valor_prefixo}{valor}  ·  {status}",
-                key=f"transacao_expander_{registro_id}",
-                on_change="rerun",
-            )
-            with transacao:
-                _render_transaction_summary(registro)
-                _render_transaction_actions(registro)

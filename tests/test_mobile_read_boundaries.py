@@ -217,3 +217,42 @@ def test_cache_de_dividas_e_invalidado_apos_insercao(monkeypatch):
     debt_service.carregar_dividas_informais()
 
     assert leituras == ["supabase", "supabase"]
+
+
+def test_detalhes_da_transacao_so_sao_renderizados_com_expander_aberto(monkeypatch):
+    from components import mobile_transactions as transaction_ui
+
+    eventos = []
+    monkeypatch.setattr(
+        transaction_ui,
+        "_render_transaction_summary",
+        lambda registro: eventos.append(("resumo", registro["id"])),
+    )
+    monkeypatch.setattr(
+        transaction_ui,
+        "_render_transaction_actions",
+        lambda registro: eventos.append(("acoes", registro["id"])),
+    )
+
+    class ExpanderFake:
+        def __init__(self, aberto):
+            self.open = aberto
+
+        def __enter__(self):
+            eventos.append("enter")
+            return self
+
+        def __exit__(self, *_args):
+            eventos.append("exit")
+            return False
+
+    registro = {"id": 901}
+    transaction_ui._render_transaction_expander_content(
+        ExpanderFake(False), registro
+    )
+    assert eventos == []
+
+    transaction_ui._render_transaction_expander_content(
+        ExpanderFake(True), registro
+    )
+    assert eventos == ["enter", ("resumo", 901), ("acoes", 901), "exit"]
