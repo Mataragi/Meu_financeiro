@@ -404,12 +404,16 @@ def _render_filters():
             key="modo_timeline_mobile",
         )
 
-    tipo = st.selectbox(
-        "Tipo de transação",
-        TIPO_VIEW,
-        key="tipo_view_mobile",
-        help="Mostra somente receitas ou somente despesas na lista de transações.",
-    )
+    # O filtro de tipo pertence à tela de Transações. Em Recorrências,
+    # a análise já possui seu próprio filtro dentro do expander correspondente.
+    tipo = None
+    if st.session_state.get("mobile_fluxo_ativo", "Transações") == "Transações":
+        tipo = st.selectbox(
+            "Tipo de transação",
+            TIPO_VIEW,
+            key="tipo_view_mobile",
+            help="Mostra somente receitas ou somente despesas na lista de transações.",
+        )
     return ano, mes, status, tipo
 
 

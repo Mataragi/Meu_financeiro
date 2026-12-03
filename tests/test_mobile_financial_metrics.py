@@ -142,3 +142,17 @@ mobile._render_filters()
     filtro = next(item for item in app.selectbox if item.label == "Tipo de transação")
     assert filtro.value == "Todos"
     assert filtro.options == ["Todos", "Receitas", "Despesas"]
+
+
+def test_mobile_filters_hide_transaction_type_on_recurrences_screen():
+    app = AppTest.from_string(
+        """
+import streamlit as st
+from components import mobile
+st.session_state["mobile_fluxo_ativo"] = "Recorrências"
+mobile._render_filters()
+"""
+    ).run()
+
+    assert not app.exception
+    assert all(item.label != "Tipo de transação" for item in app.selectbox)
