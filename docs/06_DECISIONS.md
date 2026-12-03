@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 27 de novembro de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -1040,6 +1040,29 @@ As decisões do Financeiro Pro devem seguir:
 - Cancelar continua sendo uma alternativa diferente: interrompe novas ocorrências, mas mantém a regra cancelada disponível na listagem.
 
 **Justificativa:** permitir remover regras de teste ou regras que deixaram de ser necessárias sem apagar o histórico financeiro nem manter registros de configuração ocupando a listagem.
+
+---
+
+## DEC-036
+### O painel analítico de Recorrências projeta somente regras atualmente ativas.
+
+**Status:** aprovada e implementada na Sprint 09.
+
+- O indicador mensal representa o comprometimento das regras atualmente Ativas e vigentes no mês-calendário local atual.
+- A projeção anual considera competências financeiras do mês atual até dezembro no ano corrente e janeiro a dezembro nos anos futuros.
+- Somente regras cujo status atual seja `Ativa` participam dos indicadores e gráficos financeiros. Regras Pausadas e Canceladas permanecem na administração, fora dos totais.
+- A elegibilidade de cada ocorrência é determinada pela data programada, calculada a partir de `dia_programado`, dentro da vigência inclusiva (`data_inicio` e `data_fim`).
+- Na projeção anual, formas diferentes de `Crédito` são agrupadas pelo mês/ano da data programada. Recorrências com forma `Crédito` são agrupadas pela competência financeira da fatura, calculada pela regra vigente da DEC-019: dias 1 a 4 pertencem à fatura do próprio mês; a partir do dia 5, à fatura seguinte.
+- O ano selecionado na projeção é o ano da competência financeira. Assim, uma ocorrência programada em dezembro a partir do dia 5 pode compor janeiro do ano seguinte. O cálculo deve reutilizar `transaction_service.calcular_competencia_credito`, sem duplicar a regra de fechamento.
+- O indicador mensal atual continua agrupado pelo mês da ocorrência programada; a regra de competência financeira do Crédito descrita acima é específica da projeção anual.
+- Valores nulos permanecem desconhecidos: somas incluem somente valores conhecidos, e a quantidade de ocorrências sem valor deve ser exibida. Totais incompletos devem ser sinalizados.
+- A análise usa as regras de `recorrencias`; não soma novamente as ocorrências materializadas em `transacoes`.
+- A projeção não reconstrói o passado. O modelo não mantém histórico temporal de pausas, reativações ou cancelamentos.
+- A análise deve manter receitas e despesas separadas e apresentar o saldo conhecido como parcial quando houver valores desconhecidos.
+
+**Justificativa:** distinguir compromissos recorrentes configurados de transações efetivamente materializadas, evitar dupla contagem e impedir que ausência de valor ou histórico de status seja interpretada como zero ou como fato conhecido.
+
+**Referência de implementação:** `docs/SPRINT_09_ANALYTICS_RECORRENCIAS.md`.
 
 ---
 

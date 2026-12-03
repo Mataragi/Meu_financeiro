@@ -372,6 +372,14 @@ Regras de geração futura
 Recorrências possuem regras próprias em `recurrence_service.py`, mas os
 lançamentos concretos continuam pertencendo a `transacoes`.
 
+A análise das regras recorrentes é uma responsabilidade distinta da análise
+das transações materializadas. A Sprint 09 especifica um serviço analítico
+(`recurrence_analytics_service.py`) sem acesso direto ao banco ou dependência
+de Streamlit. Ele recebe regras consultadas pelo `recurrence_service.py` e
+prepara indicadores e agregações para a interface Mobile. Essa separação evita
+misturar compromissos configurados com despesas efetivamente registradas e
+evita dupla contagem de ocorrências.
+
 ---
 
 # 10. Fonte Oficial dos Dados

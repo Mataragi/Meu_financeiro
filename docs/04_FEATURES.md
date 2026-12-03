@@ -678,6 +678,29 @@ Limites atuais: periodicidade mensal; não representa parcelamento; alterações
 na regra não devem reescrever automaticamente ocorrências já materializadas.
 Consulte as DEC-025 e DEC-035 e a migration de exclusão atômica.
 
+### Analytics de Recorrências — base analítica e painel visual implementados
+
+Os itens 09.1 a 09.4 da Sprint 09 foram implementados em
+`services/recurrence_analytics_service.py` e `components/mobile_recurrences.py`.
+O serviço calcula o comprometimento mensal pelo mês programado e a projeção
+anual pela competência financeira, reutilizando a regra de Crédito da DEC-019.
+A interface apresenta receitas, despesas, saldo conhecido, contagem de
+ocorrências sem valor e sinalização de parcialidade.
+
+Somente regras atualmente Ativas e vigentes participam dos valores. Valores
+não informados permanecem desconhecidos e não são convertidos para zero. A
+análise usa as regras de recorrência e não soma novamente transações
+materializadas. O serviço recebe a data de referência explicitamente e não
+acessa Streamlit ou banco de dados.
+
+A interface Mobile prioriza um resumo do compromisso mensal e um único gráfico
+horizontal de despesas por categoria, seguindo o padrão visual de Transações.
+A listagem administrativa permanece logo abaixo. Os cálculos de projeção anual,
+distribuição por pagamento e série mensal continuam disponíveis no serviço,
+mas não ocupam a tela principal. Os filtros de tipo, categoria e forma de pagamento
+ficam em uma seção recolhível e atualizam os agregados e a listagem. Status e busca
+continuam restritos à administração. Consulte `docs/SPRINT_09_ANALYTICS_RECORRENCIAS.md`.
+
 ---
 
 ## Patrimônio

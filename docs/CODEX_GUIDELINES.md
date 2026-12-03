@@ -53,11 +53,14 @@ Evite grandes refatorações em uma única execução.
 
 Antes de escrever qualquer código o Codex deverá:
 
-1. Analisar a arquitetura atual.
-2. Identificar possíveis conflitos.
-3. Explicar riscos de regressão.
-4. Informar efeitos colaterais esperados.
-5. Confirmar que a tarefa pertence ao Item atual da Sprint.
+1. Auditar os documentos relacionados e comparar suas afirmações com o código e os testes atuais.
+2. Identificar documentação desatualizada, contratos contraditórios e decisões vigentes.
+3. Consolidar requisitos funcionais, não funcionais e critérios de aceite.
+4. Analisar a arquitetura atual, responsabilidades, contratos e dependências.
+5. Identificar riscos de regressão, efeitos colaterais e itens fora de escopo.
+6. Definir plano incremental, testes e estratégia de rollback.
+7. Atualizar e submeter a documentação prévia para aprovação antes da implementação.
+8. Confirmar que a tarefa pertence ao item atual da Sprint e que recebeu autorização para iniciar.
 
 Caso exista conflito arquitetural ou documental, interromper a implementação.
 Identificar os trechos em conflito, consultar primeiro as decisões vigentes em

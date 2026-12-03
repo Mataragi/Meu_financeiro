@@ -1,10 +1,16 @@
-from datetime import date
+from datetime import date, datetime
 from html import escape
+from zoneinfo import ZoneInfo
 
+import altair as alt
+import pandas as pd
 import streamlit as st
 
-from components.mobile_helpers import formatar_data
-from services import recurrence_service
+from components.mobile_helpers import (
+    formatar_data,
+    preparar_dados_grafico_categorias,
+)
+from services import recurrence_analytics_service, recurrence_service
 from services.performance import medir_execucao, medir_interacao
 from utils.categoria import CATEGORIAS_OFICIAIS
 from utils.forma_pagamento import FORMAS_PAGAMENTO
@@ -46,6 +52,52 @@ def _recorrencias_para_registros(recorrencias):
         return recorrencias.to_dict(orient="records")
 
     return [registro for registro in recorrencias if isinstance(registro, dict)]
+
+
+def _opcoes_filtros_analiticos(registros):
+    """Monta opções oficiais e preserva valores históricos encontrados."""
+    categorias = set(CATEGORIAS_OFICIAIS)
+    formas_pagamento = {*FORMAS_PAGAMENTO, "Não informado"}
+    for registro in registros:
+        categoria = str(registro.get("categoria") or "Sem categoria").strip()
+        forma = str(registro.get("forma_pagamento") or "Não informado").strip()
+        categorias.add(categoria or "Sem categoria")
+        if forma:
+            formas_pagamento.add(forma)
+
+    return (
+        ["Todos", TIPO_RECEITA, TIPO_DESPESA],
+        ["Todas", *sorted(categorias, key=str.casefold)],
+        ["Todas", *sorted(formas_pagamento, key=str.casefold)],
+    )
+
+
+def _filtrar_recorrencias_analiticas(
+    registros,
+    tipo_filtro="Todos",
+    categoria_filtro="Todas",
+    forma_pagamento_filtro="Todas",
+):
+    """Aplica somente os filtros que definem o universo dos agregados."""
+    filtrados = []
+    for registro in registros:
+        categoria = str(registro.get("categoria") or "Sem categoria").strip()
+        categoria = categoria or "Sem categoria"
+        forma_pagamento = str(registro.get("forma_pagamento") or "Não informado").strip()
+        forma_pagamento = forma_pagamento or "Não informado"
+
+        if tipo_filtro != "Todos" and registro.get("tipo") != tipo_filtro:
+            continue
+        if categoria_filtro != "Todas" and categoria != categoria_filtro:
+            continue
+        if (
+            forma_pagamento_filtro != "Todas"
+            and forma_pagamento != forma_pagamento_filtro
+        ):
+            continue
+        filtrados.append(registro)
+
+    return filtrados
 
 
 def _filtrar_recorrencias(registros, status_filtro="Todos", busca=""):
@@ -436,6 +488,113 @@ def _render_recorrencia_card(registro):
             _render_edicao_recorrencia(registro)
 
 
+def _data_referencia_local_aplicacao():
+    """Retorna a data civil local da aplicação no fuso de São Paulo."""
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+
+
+def _render_grafico_despesas_recorrentes(distribuicao):
+    """Renderiza o gráfico compacto no mesmo padrão visual de Transações."""
+    if not distribuicao.itens:
+        st.info("Não há despesas recorrentes com valores neste mês.")
+        return
+
+    dados = pd.DataFrame(
+        [
+            {
+                "categoria": item.chave,
+                "valor": float(item.valor_conhecido),
+            }
+            for item in distribuicao.itens
+            if item.valor_conhecido > 0
+        ]
+    )
+    if dados.empty:
+        st.info("Não há despesas recorrentes com valores neste mês.")
+        return
+
+    dados = preparar_dados_grafico_categorias(dados)
+    if dados.empty:
+        st.info("Não há despesas recorrentes com valores neste mês.")
+        return
+
+    total = dados["valor"].sum()
+    st.markdown("**Distribuição das despesas recorrentes por categoria**")
+    st.metric(
+        "Total de despesas recorrentes no mês",
+        formatar_valor_exibicao(total),
+    )
+
+    altura = max(240, min(560, len(dados) * 30))
+    grafico = (
+        alt.Chart(dados)
+        .mark_bar(cornerRadiusEnd=5, height=18)
+        .encode(
+            x=alt.X(
+                "valor:Q",
+                title="Valor previsto",
+                axis=alt.Axis(format="$,.0f", grid=True),
+            ),
+            y=alt.Y(
+                "categoria:N",
+                title=None,
+                sort="-x",
+                axis=alt.Axis(labelLimit=150),
+            ),
+            color=alt.Color(
+                "categoria:N",
+                legend=None,
+                scale=alt.Scale(scheme="tableau20"),
+            ),
+            tooltip=[
+                alt.Tooltip("categoria:N", title="Categoria"),
+                alt.Tooltip("valor:Q", title="Total", format="$,.2f"),
+            ],
+        )
+        .properties(height=altura)
+    )
+    st.altair_chart(grafico, width="stretch")
+
+
+def _render_resumo_mensal_recorrencias(indicadores):
+    """Resumo financeiro enxuto para leitura em telas pequenas."""
+    st.markdown("#### Compromisso do mês")
+    col_receitas, col_saldo = st.columns(2, gap="small")
+    with col_receitas:
+        st.caption("Receitas")
+        st.markdown(f"**{formatar_valor_exibicao(indicadores.receitas_conhecidas)}**")
+    with col_saldo:
+        st.caption("Saldo previsto")
+        st.markdown(f"**{formatar_valor_exibicao(indicadores.saldo_conhecido)}**")
+
+    st.caption(
+        f"{indicadores.quantidade_ocorrencias} ocorrência(s) prevista(s)"
+    )
+    if indicadores.saldo_parcial:
+        st.warning(
+            "Existem ocorrências sem valor. O resumo considera apenas os "
+            "valores conhecidos."
+        )
+
+
+def _render_painel_analitico_recorrencias(recorrencias, referencia):
+    """Apresenta resumo mensal e um gráfico simples por categoria."""
+    indicador_mensal = recurrence_analytics_service.calcular_indicador_mensal(
+        recorrencias,
+        referencia,
+    )
+    distribuicao_categoria = (
+        recurrence_analytics_service.distribuir_despesas_por_categoria(
+            recorrencias,
+            referencia,
+        )
+    )
+
+    _render_resumo_mensal_recorrencias(indicador_mensal)
+    st.markdown("#### Despesas por categoria")
+    _render_grafico_despesas_recorrentes(distribuicao_categoria)
+
+
 @st.fragment
 @medir_interacao("lista_recorrencias")
 @medir_execucao("ui.lista_recorrencias")
@@ -445,6 +604,38 @@ def render_mobile_recurrence_list():
     recorrencias = _recorrencias_para_registros(
         recurrence_service.listar_recorrencias()
     )
+    opcoes_tipo, opcoes_categoria, opcoes_pagamento = (
+        _opcoes_filtros_analiticos(recorrencias)
+    )
+    with st.expander("Filtros da análise", expanded=False):
+        tipo_analitico = st.selectbox(
+            "Tipo",
+            opcoes_tipo,
+            key="recurrence_analytics_type_filter",
+        )
+        categoria_analitica = st.selectbox(
+            "Categoria",
+            opcoes_categoria,
+            key="recurrence_analytics_category_filter",
+        )
+        pagamento_analitico = st.selectbox(
+            "Forma de pagamento",
+            opcoes_pagamento,
+            key="recurrence_analytics_payment_filter",
+        )
+
+    recorrencias_analiticas = _filtrar_recorrencias_analiticas(
+        recorrencias,
+        tipo_analitico,
+        categoria_analitica,
+        pagamento_analitico,
+    )
+    _render_painel_analitico_recorrencias(
+        recorrencias_analiticas,
+        _data_referencia_local_aplicacao(),
+    )
+    st.divider()
+
     status_filtro = st.selectbox(
         "Filtrar status",
         list(_STATUS_POR_FILTRO),
@@ -456,7 +647,11 @@ def render_mobile_recurrence_list():
         key="recurrence_search",
     )
 
-    filtradas = _filtrar_recorrencias(recorrencias, status_filtro, busca)
+    filtradas = _filtrar_recorrencias(
+        recorrencias_analiticas,
+        status_filtro,
+        busca,
+    )
     ordenadas = _ordenar_recorrencias(filtradas)
 
     if not ordenadas:

@@ -391,21 +391,20 @@ alterados pelo payload de edição. Consulte DEC-033.
 
 As tabelas históricas não possuíam chaves estrangeiras entre si. A fundação de
 Recorrências introduziu uma chave estrangeira opcional de `transacoes` para
-`recorrencias`, usada somente por lançamentos recorrentes.
+`recorrencias`, usada somente por lançamentos recorrentes. A relação é protegida
+por `transacoes.recorrencia_id` e pela chave única composta com
+`competencia_ocorrencia`; consulte a seção de Recorrências e a DEC-025.
 
-A única relação lógica existente é:
+Há dois vínculos distintos no domínio de transações:
 
-```
-transacoes
+**Recorrências:** uma regra em `recorrencias` pode originar várias transações;
+cada ocorrência mantém `recorrencia_id` e `competencia_ocorrencia` enquanto
+estiver vinculada à regra. Na exclusão da regra, os vínculos são removidos e as
+transações históricas permanecem independentes, conforme DEC-035.
 
-↓
-
-grupo_parcelamento
-
-↓
-
-outras transações
-```
+**Parcelamentos:** várias transações independentes podem compartilhar o mesmo
+`grupo_parcelamento`. Esse identificador agrupa parcelas relacionadas, sem
+transformá-las em uma única transação.
 
 ---
 

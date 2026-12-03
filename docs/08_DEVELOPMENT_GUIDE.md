@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** Julho de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -73,34 +73,48 @@ Ideia
 
 ↓
 
-Discussão
+Auditoria da documentação e do código atual
 
 ↓
 
-Documentação
+Requisitos e critérios de aceite
 
 ↓
 
-Arquitetura
+Decisões de produto e regras de negócio
 
 ↓
 
-Implementação
+Arquitetura, contratos, riscos e plano incremental
 
 ↓
 
-Testes
+Documentação prévia aprovada
 
 ↓
 
-Atualização da Documentação
+Implementação por etapas pequenas
 
 ↓
 
-Changelog
+Testes e validação manual
+
+↓
+
+Atualização da documentação e Changelog
+
+↓
+
+Revisão e publicação autorizada
 ```
 
 Nenhuma funcionalidade relevante deverá ser implementada sem documentação prévia.
+A auditoria deve comparar documentação e implementação real, identificar
+informações desatualizadas e resolver divergências antes de planejar alterações.
+O plano deve declarar explicitamente o que está fora de escopo, quais dados ou
+serviços serão reutilizados, se há necessidade real de alteração no banco e
+quais riscos exigem aprovação. A documentação prévia não deve registrar como
+implementado algo que ainda é apenas proposto.
 
 ---
 

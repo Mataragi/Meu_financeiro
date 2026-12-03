@@ -12,6 +12,10 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 
 ## Added
 
+- DEC-036: regras de negócio para projeção de recorrências somente com regras atualmente Ativas, vigência inclusiva e tratamento explícito de valores desconhecidos.
+
+- Serviço de Analytics de Recorrências com geração de ocorrências, indicadores mensal/anual, distribuição de despesas por categoria/forma de pagamento e série mensal reconciliada; valores ausentes preservados, aliases reconhecidos de Crédito tratados pela competência da fatura e rótulos textuais mantidos.
+- Painel Mobile de Recorrências simplificado com resumo mensal e um gráfico horizontal de despesas por categoria no padrão visual de Transações; filtros de tipo, categoria e forma de pagamento atualizam agregados e listagem, enquanto status e busca permanecem administrativos.
 - Backup de transações CSV versão 1 com UUID, contagem declarada e checksum SHA-256 para detectar arquivos incompletos, misturados ou alterados.
 - Leitura de backup sem inferência automática de tipos, validação integral de colunas e preservação de formas de pagamento legadas.
 - Compatibilidade de restauração com CSVs legados sem metadados de versão, mantendo validação estrita de campos conhecidos.

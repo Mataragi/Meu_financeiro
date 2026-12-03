@@ -40,7 +40,7 @@ def test_lista_recorrencias_reutiliza_cache_ao_alterar_filtros(monkeypatch):
     assert not app.exception
     assert leituras == ["supabase"]
 
-    app.selectbox[0].select("Ativas").run()
+    app.selectbox(key="recurrence_status_filter").select("Ativas").run()
     assert not app.exception
     app.text_input[0].set_value("internet").run()
 

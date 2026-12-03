@@ -1,8 +1,9 @@
-"""Regras e persistência do contrato de recorrências.
+"""Regras, lifecycle e materialização de ocorrências recorrentes.
 
-Este módulo não conhece Streamlit e ainda não materializa ocorrências. Ele
-prepara a regra, controla seu lifecycle e expõe a identidade necessária para
-que a próxima etapa delegue a criação ao transaction_service.
+Este módulo não conhece Streamlit. Valida e persiste regras, determina a
+eligibilidade de cada ocorrência mensal e coordena sua materialização,
+delegando ao transaction_service a criação da transação e o cálculo da
+competência financeira.
 """
 
 from calendar import monthrange
@@ -344,7 +345,10 @@ def chave_ocorrencia(recorrencia_id, competencia_ocorrencia):
     return id_normalizado, _normalizar_competencia_ocorrencia(competencia_ocorrencia)
 
 
-def _data_programada_no_periodo(recorrencia, periodo):
+def data_programada_no_periodo(recorrencia, periodo):
+    """Calcula a data da ocorrência, limitando dias 29/30/31 ao fim do mês."""
+    if not isinstance(periodo, date):
+        raise ValueError("Competência da ocorrência inválida.")
     ultimo_dia = monthrange(periodo.year, periodo.month)[1]
     dia = min(int(recorrencia["dia_programado"]), ultimo_dia)
     return date(periodo.year, periodo.month, dia)
@@ -389,10 +393,10 @@ def _id_recorrencia(recorrencia):
 
 
 def elegivel_para_competencia(recorrencia, competencia_ocorrencia):
-    """Verifica elegibilidade básica sem criar transação.
+    """Verifica status, periodicidade e vigência da data programada.
 
-    A data 29/30/31 é ajustada para o último dia válido do mês. A futura etapa
-    de materialização deverá manter este comportamento explicitamente testado.
+    A função é compartilhada pela materialização e pela análise de recorrências.
+    Não consulta o banco nem cria transações.
     """
     if not isinstance(recorrencia, Mapping):
         raise ValueError("Recorrência inválida.")
@@ -417,7 +421,7 @@ def elegivel_para_competencia(recorrencia, competencia_ocorrencia):
         if data_fim_normalizada is not None
         else None
     )
-    data_programada = _data_programada_no_periodo(recorrencia, periodo)
+    data_programada = data_programada_no_periodo(recorrencia, periodo)
     return data_programada >= data_inicio and (
         data_fim is None or data_programada <= data_fim
     )
@@ -439,7 +443,7 @@ def materializar_recorrencia(recorrencia, ano, mes):
             "competencia_ocorrencia": periodo,
         }
 
-    data_programada = _data_programada_no_periodo(normalizada, periodo)
+    data_programada = data_programada_no_periodo(normalizada, periodo)
     forma_pagamento = normalizada["forma_pagamento"]
     if forma_pagamento == "Crédito":
         mes_financeiro, ano_financeiro = (
@@ -501,7 +505,7 @@ def sincronizar_recorrencias(ano, mes):
         "nao_elegiveis": 0,
     }
     for recorrencia in recorrencias or []:
-        data_programada = _data_programada_no_periodo(recorrencia, periodo)
+        data_programada = data_programada_no_periodo(recorrencia, periodo)
         if data_programada > hoje:
             resultado["nao_elegiveis"] += 1
             continue

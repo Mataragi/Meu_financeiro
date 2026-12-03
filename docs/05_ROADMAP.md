@@ -254,7 +254,7 @@ inteligente e importação inteligente permanecem planejadas.
 
 Status
 
-🟢 MVP implementado
+🟢 MVP implementado; base analítica, painel Mobile, filtros e auditoria final da Sprint 09 concluídos. Suíte completa aprovada.
 
 Prioridade
 
@@ -263,8 +263,11 @@ Prioridade
 Objetivo
 
 Eliminar cadastros repetitivos por meio de regras mensais, lifecycle próprio e
-materialização idempotente de ocorrências. Evoluções futuras poderão ampliar
-periodicidade, flexibilidade de valores e gerenciamento de ocorrências.
+materialização idempotente de ocorrências. A evolução priorizada é o painel
+analítico mensal e anual especificado na Sprint 09, com indicadores, projeção
+por vigência e análises por categoria e forma de pagamento. Expansão de
+periodicidade, flexibilidade de valores e gerenciamento avançado de ocorrências
+permanecem fora desta Sprint.
 
 ---
 
