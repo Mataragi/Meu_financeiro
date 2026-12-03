@@ -4,7 +4,7 @@
 
 **Versão:** 1.0
 **Status:** Documento Vivo
-**Última atualização:** Julho de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -123,12 +123,11 @@ Uma solução tecnicamente sofisticada não será adotada se aumentar a complexi
 
 ## Curto prazo
 
-- Consolidar arquitetura.
-- Eliminar dívida técnica.
-- Criar Timeline.
-- Implementar Recorrências.
-- Melhorar importação de extratos.
-- Evoluir experiência mobile.
+- Consolidar a arquitetura e reduzir dívida técnica.
+- Manter e validar a Timeline unificada.
+- Evoluir o MVP de Recorrências e seus indicadores.
+- Melhorar a experiência Mobile e o desempenho das interações.
+- Reavaliar a importação de extratos somente quando houver prévia, diagnóstico por linha e proteção contra duplicidade.
 
 ---
 
@@ -249,11 +248,9 @@ Se uma funcionalidade falhar na maioria desses critérios, ela deverá ser reava
 
 # 11. Estado Atual do Produto
 
-O Financeiro Pro encontra-se em fase de consolidação arquitetural.
+O Financeiro Pro possui um núcleo financeiro funcional com transações, parcelamentos, Timeline, posição financeira consolidada, backup de transações com restauração restrita a base vazia, dívidas informais e MVP de Recorrências com painel analítico Mobile.
 
-O núcleo financeiro já está funcional.
-
-As próximas evoluções terão como foco aumentar a qualidade estrutural antes da expansão significativa das funcionalidades.
+A aplicação ativa é Mobile, executada por Streamlit. A importação de extratos permanece fora da interface. As próximas evoluções priorizam validação operacional, segurança dos ambientes e redução de dívida técnica antes da expansão significativa das funcionalidades.
 
 A prioridade não é crescer rapidamente.
 

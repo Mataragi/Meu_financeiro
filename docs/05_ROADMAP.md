@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 27 de novembro de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -56,15 +56,19 @@ O sistema atualmente possui:
 
 ✔ Parcelamentos
 
-✔ Dashboard
+✔ Timeline unificada
 
-◐ Backup de transações versionado e verificável (escopo limitado)
+✔ Posição financeira consolidada e saldo inicial configurável
+
+✔ Recorrências com painel analítico Mobile
+
+✔ Backup de transações versionado e verificável (restauração restrita a base vazia)
 
 ◐ Parser CSV legado (interface indisponível)
 
 ✔ Dívidas Informais
 
-✔ Interface Mobile
+✔ Interface Mobile única e suportada
 
 ✔ Documentação
 
@@ -182,7 +186,7 @@ Melhorar a utilização diária.
 
 Status
 
-🟢 Implementação unificada concluída; validação visual manual pendente.
+🟢 Implementação unificada concluída. Validação visual manual da Timeline e dos cenários históricos permanece pendente.
 
 Prioridade
 

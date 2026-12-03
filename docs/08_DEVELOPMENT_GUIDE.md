@@ -123,21 +123,18 @@ implementado algo que ainda é apenas proposto.
 A estrutura oficial do projeto é:
 
 ```
-Financeiro_Pro/
-
-app.py
-
-components/
-
-services/
-
-utils/
-
-docs/
-
-.streamlit/
-
-requirements.txt
+Meu_financeiro/
+├── app.py
+├── components/        # interface Mobile e componentes legados
+├── services/          # domínio, casos de uso, persistência e instrumentação
+├── utils/             # funções auxiliares puras
+├── scripts/           # setup, demo, auditoria e réplica local
+├── supabase/          # migrations, configuração e seed
+├── tests/             # unitários, AppTest e integração PostgreSQL
+├── docs/              # arquitetura, produto, decisões e Sprints
+├── .streamlit/        # secrets locais; secrets.toml é ignorado pelo Git
+├── requirements.txt
+└── pytest.ini
 ```
 
 Cada diretório possui uma responsabilidade específica.
@@ -154,7 +151,11 @@ Não deve conter regras de negócio.
 
 ## services
 
-Responsável pela comunicação com banco de dados e serviços externos.
+Contém regras de domínio e casos de uso, como transações, Crédito,
+parcelamentos, recorrências, posição financeira, dívidas informais, integração
+externa, backup e Timeline. A persistência atual é oferecida por
+`services/database.py`, com cliente e seleção segura de ambiente em
+`services/supabase_client.py`; ainda não existe diretório `repositories/`.
 
 ---
 

@@ -4,7 +4,7 @@
 
 **Versão:** 1.0
 **Status:** Documento Vivo
-**Última atualização:** Julho de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -29,17 +29,23 @@ Embora seja um sistema monolítico, sua estrutura foi organizada para reduzir ac
             Interface Streamlit
                      │
                      ▼
-              Componentes (UI)
+              Components (UI)
                      │
                      ▼
-          Camada de Serviços (Business)
+          Services de aplicação/domínio
                      │
                      ▼
-          Cliente Supabase (Data Access)
+       services/database.py + supabase_client.py
                      │
                      ▼
-              Banco de Dados
+             Supabase / PostgreSQL
 ```
+
+O projeto ainda não possui um diretório `repositories/` separado. A fachada
+de persistência atual está em `services/database.py`, com inicialização e
+configuração do cliente em `services/supabase_client.py`. Um Repository
+independente continua sendo uma possibilidade de evolução arquitetural, não
+uma camada física já extraída.
 
 Cada camada possui responsabilidades específicas.
 
@@ -51,22 +57,21 @@ Nenhuma camada deve assumir responsabilidades pertencentes à outra.
 
 ```
 Financeiro Pro
-
 ├── app.py
-│
-├── components/
-│
-├── services/
-│   ├── timeline_service.py
-│
-├── utils/
-│
-├── docs/
-│
-├── .streamlit/
-│
-└── requirements.txt
+├── components/        # interface Mobile ativa e componentes legados
+├── services/          # domínio, casos de uso, persistência e instrumentação
+├── utils/             # normalização, formatação e processamento
+├── scripts/           # setup, demo, auditoria e réplica local
+├── supabase/          # config.toml, migrations e seed.sql
+├── tests/             # testes unitários, AppTest e integração PostgreSQL
+├── docs/              # documentação, decisões, ADRs e Sprints
+├── .streamlit/        # secrets locais; secrets.toml é ignorado pelo Git
+├── requirements.txt
+└── pytest.ini
 ```
+
+Arquivos gerados localmente em `.local/` e logs de execução não são parte do
+contrato versionado do produto.
 
 ---
 
@@ -112,14 +117,14 @@ Representa a camada de negócio.
 
 É responsável por:
 
-- consultas
-- inserções
-- atualizações
-- exclusões
-- parcelamentos
-- invariantes de criação, edição e liquidação de transações
-- regras financeiras e preparação de dados da Timeline
-- integração com Supabase
+- casos de uso e regras de domínio de transações, parcelamentos, Crédito,
+  recorrências, dívidas informais e posição financeira;
+- preparação da Timeline e dos indicadores analíticos;
+- integrações externas e ponte de payloads do ChatGPT;
+- backup, validação e restauração;
+- coordenação do acesso à persistência por `database.py` e
+  `supabase_client.py`;
+- cache e instrumentação de consultas/interações.
 
 services/transaction_service.py é a fronteira comum para normalizar novas
 transações, validar status e liquidação e proteger as regras de Crédito.
@@ -335,15 +340,22 @@ Exemplos:
 
 ## Persistência
 
-Responsável por comunicação com Supabase.
+A persistência está atualmente concentrada em `services/database.py`, que
+oferece operações de leitura e escrita para os Services. O cliente e a seleção
+do ambiente Supabase ficam em `services/supabase_client.py`.
 
-Seu único objetivo é transportar dados.
+Essa implementação não corresponde ainda a um diretório Repository separado.
+A extração de repositórios dedicados é uma evolução possível, desde que reduza
+acoplamento sem criar camadas artificiais.
 
 ---
 
 # 9. Banco de Dados
 
-Atualmente o sistema possui três entidades principais.
+O banco possui quatro tabelas de domínio/configuração utilizadas pela aplicação:
+`transacoes`, `recorrencias`, `dividas_informais` e
+`configuracao_disponibilidade`. A tabela legada `usuarios` permanece no schema
+inicial, mas não participa do fluxo atual nem representa autenticação ativa.
 
 ```
 transacoes
@@ -366,7 +378,15 @@ recorrencias
 
 ↓
 
-Regras de geração futura
+Regras mensais e analíticas
+```
+
+```
+configuracao_disponibilidade
+
+↓
+
+Saldo inicial consolidado e data-base
 ```
 
 Recorrências possuem regras próprias em `recurrence_service.py`, mas os
@@ -477,11 +497,13 @@ Pontos positivos:
 
 Pontos em evolução:
 
-- database.py concentra muitas responsabilidades.
-
-- Dashboard ainda realiza algumas operações diretamente.
-
-- Permanecem componentes de interface legados fora do entrypoint Mobile; não devem ser tratados como uma segunda interface ativa.
+- `services/database.py` ainda concentra operações de persistência de vários
+  domínios; a extração de repositórios dedicados permanece uma oportunidade.
+- `components/dashboard.py` e `components/sidebar.py` são componentes legados
+  fora do entrypoint ativo; não devem ser confundidos com uma segunda interface
+  suportada nem receber novas funcionalidades.
+- A arquitetura lógica de Repository ainda não foi extraída para um pacote
+  próprio; hoje a fronteira de persistência está dentro de `services/`.
 
 Esses pontos serão tratados gradualmente.
 

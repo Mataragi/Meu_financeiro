@@ -217,6 +217,8 @@ O sistema possui um registrador para receber transações em formato estruturado
 
 O registrador valida os dados recebidos, normaliza o status, protege contra duplicidades segundo a regra atual e reutiliza o fluxo oficial de transações.
 
+`services/external_transaction_service.py` prepara propostas, verifica duplicidade e confirma a persistência pelo Transaction Service. `services/chatgpt_bridge.py` é uma porta interna para payloads produzidos pelo ChatGPT: prepara a proposta sem gravar e exige uma etapa explícita de confirmação. Não realiza chamadas de rede nem substitui as validações do registrador.
+
 Ele não interpreta comprovantes e não define sozinho regras de competência financeira.
 
 ---
@@ -350,53 +352,39 @@ No futuro o parcelamento poderá compartilhar parte da infraestrutura com o mód
 
 ---
 
-# 5. Módulo: Dashboard
+# 5. Indicadores Financeiros na Interface Mobile
 
 ## Status
 
-🟢 Estável
+🟢 Implementados
 
 ## Objetivo
 
-Apresentar um resumo financeiro do período selecionado.
-
----
+Apresentar o resumo operacional da competência selecionada e a posição
+financeira consolidada, com base no histórico de transações e no saldo inicial
+configurado.
 
 ## Informações exibidas
 
-- Total pago
+**Resumo do mês:** Pago, Pendente e Saldo calculado da competência selecionada.
 
-- Total pendente
+**Posição financeira:** Saldo disponível, Resultado acumulado e Saldo projetado.
 
-- Saldo
+A posição financeira depende da configuração única em
+`configuracao_disponibilidade`. Sem saldo inicial, os indicadores consolidados
+são apresentados como indisponíveis; o sistema não assume saldo zero.
+O saldo de abertura de competências posteriores é derivado do fechamento real
+anterior, sem persistir saldos mensais artificiais.
 
-- Lista de transações
+## Implementação
 
----
+- Interface: `components/mobile.py`.
+- Cálculos: `services/financial_service.py`.
+- Configuração e persistência: `services/disponibilidade_service.py`.
+- Contrato detalhado: `docs/10_FINANCIAL_INDICATORS.md`.
 
-## Origem dos Dados
-
-Todas as informações são calculadas a partir da tabela:
-
-```
-
-transacoes
-
-```
-
----
-
-## Evoluções Futuras
-
-- gráficos
-
-- indicadores
-
-- patrimônio
-
-- evolução mensal
-
----
+`components/dashboard.py` permanece no repositório como componente legado e
+não é chamado pelo entrypoint atual `app.py`.
 
 # 6. Módulo: Importação de Extratos
 
@@ -549,8 +537,8 @@ disponível ou projeção.
 
 Pessoa e descrição são obrigatórias; o valor deve ser finito e maior que zero.
 O tipo aceita Eu devo ou Me devem, o status é normalizado para Pago/Pendente
-e a observação é opcional. O Service também bloqueia a alteração de campos de
-sistema e valida o lote inteiro antes de persistir. Consulte DEC-033.
+e a observação é opcional. `services/debt_service.py` bloqueia a alteração de
+campos de sistema e valida os dados antes de persistir. Consulte DEC-033.
 
 ---
 
@@ -630,9 +618,11 @@ verificação de dependências, sem alterar os fluxos Mobile em funcionamento.
 
 ---
 
-# 11. Funcionalidades Planejadas
+# 11. Módulos implementados e funcionalidades planejadas
 
-As funcionalidades abaixo fazem parte do roadmap do produto.
+Esta seção registra módulos já implementados que continuam em evolução e
+funcionalidades futuras. O status individual de cada item define o que está
+ativo hoje e o que permanece somente no roadmap.
 
 ---
 
@@ -678,9 +668,9 @@ Limites atuais: periodicidade mensal; não representa parcelamento; alterações
 na regra não devem reescrever automaticamente ocorrências já materializadas.
 Consulte as DEC-025 e DEC-035 e a migration de exclusão atômica.
 
-### Analytics de Recorrências — base analítica e painel visual implementados
+### Analytics de Recorrências — Sprint 09 concluída
 
-Os itens 09.1 a 09.4 da Sprint 09 foram implementados em
+Os itens 09.1 a 09.6 da Sprint 09 foram concluídos e validados em
 `services/recurrence_analytics_service.py` e `components/mobile_recurrences.py`.
 O serviço calcula o comprometimento mensal pelo mês programado e a projeção
 anual pela competência financeira, reutilizando a regra de Crédito da DEC-019.

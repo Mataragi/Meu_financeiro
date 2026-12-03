@@ -926,7 +926,7 @@ A importação escreve em lote e altera indicadores financeiros. Expor novamente
 ## DEC-032
 ### A RPC de liquidação também valida o contexto de pagamento de fatura no PostgreSQL.
 
-**Status:** decisão vigente e implementada localmente; migração pendente de aplicação nos ambientes Supabase.
+**Status:** decisão vigente e implementada no código; a aplicação da migration nos projetos Supabase deve ser confirmada no histórico do ambiente de destino antes do deploy.
 
 - A RPC liquidar_transacoes recebe o parâmetro p_permitir_credito, com falso como padrão.
 - A baixa genérica rejeita compras já registradas como Crédito e rejeita a alteração para Crédito dentro do próprio payload de baixa.
@@ -969,15 +969,19 @@ O módulo é separado do fluxo financeiro principal. A separação de tabelas n�
 ---
 
 ## DEC-034
-### Interações de transações devem usar limites de execução independentes na interface Mobile.
+### Interações locais da interface Mobile devem usar limites de execução independentes.
 
-**Status:** decisão vigente e implementada; validação manual em produção pendente.
+**Status:** decisão vigente e implementada no código; validação de desempenho no Streamlit Cloud após deploy pendente.
 
-- O formulário de Nova Transação e a Timeline com seus filtros e ações individuais são limites de execução independentes por meio de `st.fragment`.
-- Interações dentro desses componentes devem reexecutar somente o fragmento correspondente, sem reconstruir indicadores, sincronização de recorrências e barra lateral.
-- Operações que persistem mudanças financeiras continuam solicitando um rerun completo após o sucesso, para atualizar histórico, indicadores e caches.
+- O formulário de Nova Transação e a Timeline com seus filtros, expansão de cartões e ações individuais são limites independentes por meio de `st.fragment`.
+- O formulário e a listagem de Recorrências também são fragmentos independentes.
+- As áreas da barra lateral para Ações de transações, Ferramentas (backup/restauração) e Dívidas Informais são encapsuladas em fragmentos separados.
+- Interações locais devem reexecutar somente o fragmento correspondente, sem reconstruir desnecessariamente competência, indicadores, sincronização de recorrências ou outras áreas da barra lateral.
+- Operações que persistem mudanças continuam solicitando rerun completo após sucesso, para atualizar histórico, indicadores e caches.
+- A geração do backup é explícita; não ocorre durante a renderização passiva da barra lateral.
+- `services/performance.py` registra duração, resultado, quantidade de consultas reais ao Supabase e cálculos relevantes por interação. Os logs não incluem argumentos nem conteúdo financeiro.
+- `services/supabase_client.py` inicializa o cliente sob demanda e envolve `table`/`rpc` para contar chamadas efetivas a `execute()`.
 - Services, regras financeiras, persistência e contrato de dados permanecem independentes de Streamlit.
-- A geração de backup é uma operação explícita do usuário; não deve ocorrer durante a renderização da barra lateral.
 
 #### Justificativa
 
@@ -1030,7 +1034,7 @@ As decisões do Financeiro Pro devem seguir:
 ## DEC-035
 ### Excluir uma regra de recorrência preserva os lançamentos já materializados.
 
-**Status:** aprovada e implementada na interface Mobile e no banco local.
+**Status:** aprovada e implementada no código; migration `20261202000000_add_atomic_recurrence_deletion.sql` versionada no repositório. Aplicação em ambientes Supabase remotos não foi confirmada nesta auditoria.
 
 - A exclusão remove definitivamente a regra da tabela `recorrencias`.
 - As transações já geradas permanecem em `transacoes`, sem alteração de valor, tipo, categoria, forma de pagamento, status, datas ou competência financeira.

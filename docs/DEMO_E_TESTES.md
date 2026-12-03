@@ -72,8 +72,17 @@ O schema é reconstruído em ordem sequencial:
    liquidação em lote.
 6. `20261128143203_restrict_data_api_access.sql`: RLS e privilégios finais,
    limitando o acesso da Data API ao backend `service_role`.
-7. 20261128143239_enforce_credit_invoice_settlement.sql: instala a RPC especializada para pagamento da fatura e restauração segura do backup.
-8. 20261128143504_restrict_rls_auto_enable_execution.sql: restringe a execução direta da função auxiliar de RLS.
+7. `20261128143239_enforce_credit_invoice_settlement.sql`: instala a RPC especializada para pagamento da fatura e restauração segura do backup.
+8. `20261128143504_restrict_rls_auto_enable_execution.sql`: restringe a execução direta da função auxiliar de RLS.
+9. `20261202000000_add_atomic_recurrence_deletion.sql`: instala a RPC `excluir_recorrencia(bigint)`, que desvincula as ocorrências materializadas e remove a regra na mesma transação, preservando os dados financeiros das transações.
+
+A migration de exclusão atômica está versionada no repositório, mas sua presença
+local não comprova aplicação nos projetos Supabase remotos. Antes de publicar o
+código que utiliza `excluir_recorrencia`, confira o histórico de migrations do
+ambiente de destino. A implantação no projeto demo deve seguir o script
+protegido abaixo. Em produção, não execute `db push` enquanto o baseline ainda
+não estiver reconciliado no histórico remoto; a DEC-035 registra que a aplicação
+remota desta migration não foi confirmada nesta auditoria.
 
 No ambiente local, `auto_expose_new_tables = false` evita conceder privilégios
 automaticamente a tabelas novas. Em qualquer migration futura no schema
@@ -85,7 +94,7 @@ A primeira migration é um baseline para instalações novas. Ela foi reconstru�
 a partir do catálogo do banco atual, sem copiar linhas. Não aplique esse
 baseline sobre um banco existente: ele cria as tabelas-base. A sequência
 completa é destinada a banco vazio, como o novo projeto demo e o ambiente local.
-No projeto de produção já existente, o baseline 20260801000000 não está no histórico remoto. Não execute supabase db push nesse projeto até reconciliar essa versão no histórico com migration repair. As migrations incrementais aplicadas em 2026-11-28 já estão alinhadas por timestamp.
+No projeto de produção já existente, o baseline 20260801000000 não está no histórico remoto. Não execute `supabase db push` nesse projeto até reconciliar essa versão no histórico com `migration repair`. As migrations incrementais aplicadas em 2026-11-28 estão alinhadas por timestamp; a situação de migrations posteriores deve ser confirmada no histórico do projeto antes de qualquer publicação.
 
 ### Desenvolvimento local
 
@@ -109,6 +118,63 @@ supabase status
 `db reset` recria o banco local, aplica todas as migrations e executa
 `supabase/seed.sql`. Ele é destrutivo para o banco local. Não use comandos
 de reset contra projetos remotos.
+
+### Executar a aplicação contra o Supabase local
+
+O cliente da aplicação possui três ambientes explícitos: `production`, `demo`
+e `local`. O padrão é `production`. O modo `local` não consulta
+`.streamlit/secrets.toml` nem reutiliza credenciais remotas; exige as variáveis
+abaixo e rejeita qualquer host fora de loopback na porta `54321`.
+
+Após `supabase start`, consulte `supabase status -o env` e configure a chave
+`SERVICE_ROLE_KEY` emitida pelo Supabase local:
+
+```bash
+export FINANCEIRO_PRO_ENV=local
+export FINANCEIRO_PRO_LOCAL_SUPABASE_URL=http://127.0.0.1:54321
+export FINANCEIRO_PRO_LOCAL_SUPABASE_KEY="COLE_A_SERVICE_ROLE_KEY_LOCAL"
+.venv/bin/streamlit run app.py
+```
+
+Não utilize a chave `anon` no lugar da chave de serviço local. O cliente é
+cacheado por processo; reinicie o Streamlit ao trocar ambiente ou credenciais.
+Nunca defina essas variáveis como padrão global do shell de produção.
+
+### Réplica local anonimizada da produção
+
+Os scripts de réplica são separados do backup CSV funcional da aplicação:
+
+- `scripts/replicar_producao_local.py` consulta somente por `SELECT` as tabelas
+  `recorrencias`, `transacoes`, `dividas_informais` e
+  `configuracao_disponibilidade`, em páginas de 500 registros. Exige a flag
+  `--confirm-production-read`, valida que a URL é HTTPS e diferente do projeto
+  demo e não possui rotinas de escrita remota.
+- Antes de gravar o pacote, substitui textos livres de descrições, pessoas e
+  observações por rótulos estáveis. Mantém IDs, valores, datas, categorias,
+  status e relações para preservar a estrutura dos testes. O pacote comprimido
+  recebe SHA-256 e é salvo em `.local/replicas/`, diretório local ignorado pelo
+  Git, com permissões restritas quando suportadas pelo sistema.
+- `scripts/importar_replica_local.py` nunca usa secrets ou Data API remotos.
+  O destino é fixo no container PostgreSQL local `supabase_db_financeiro-pro`.
+  Sem confirmação, executa somente inspeções read-only e apresenta um dry-run.
+  A flag `--confirm-local-import` autoriza a substituição transacional dos dados
+  locais por DELETE/INSERT, com validação de schema, vínculos e contagens.
+
+Comandos:
+
+```bash
+.venv/bin/python scripts/replicar_producao_local.py --confirm-production-read
+.venv/bin/python scripts/importar_replica_local.py
+# Somente após revisar o dry-run e autorizar a substituição do banco local:
+.venv/bin/python scripts/importar_replica_local.py --confirm-local-import
+```
+
+O pacote exportado ainda contém dados financeiros estruturados (valores,
+datas, IDs e padrões de movimentação), mesmo com os textos livres anonimizados.
+Trate-o como informação confidencial, mantenha-o em `.local/replicas/` e não
+o envie para repositórios, serviços públicos ou projetos compartilhados.
+A importação é destrutiva para o banco **local** e nunca deve ser apontada para
+produção ou demo. Não execute a flag de confirmação sem autorização explícita.
 
 ### Implantação remota no projeto demo
 

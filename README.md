@@ -44,7 +44,8 @@ A intenção é construir um sistema útil hoje e suficientemente sólido para e
 - controle de status;
 - categorias;
 - vencimentos;
-- métricas financeiras.
+- métricas financeiras;
+- posição financeira consolidada, com saldo inicial configurável e transporte automático entre competências.
 
 ### 📦 Parcelamentos
 
@@ -54,6 +55,14 @@ A intenção é construir um sistema útil hoje e suficientemente sólido para e
 - status individual por parcela;
 - baixa individual ou em lote;
 - exclusão de grupos de parcelamento.
+
+### 🔄 Recorrências
+
+- regras mensais com criação, edição, pausa, reativação, cancelamento e exclusão segura;
+- materialização idempotente das ocorrências como transações independentes;
+- painel Mobile com resumo mensal e distribuição de despesas por categoria;
+- filtros analíticos por tipo, categoria e forma de pagamento;
+- projeção anual, distribuição por pagamento e séries mensais disponíveis no serviço analítico.
 
 ### 🤝 Dívidas informais
 
@@ -77,9 +86,7 @@ inicial. Consulte DEC-030 antes de utilizar a restauração.
 
 ### 📱 Interface
 
-A aplicação possui atualmente uma experiência **mobile-first**, com componentes organizados para os principais fluxos de interação.
-
-A interface continua em processo de evolução para uma experiência cada vez mais simples, responsiva e consistente.
+A aplicação possui atualmente uma única interface ativa e suportada: a experiência **Mobile**, executada pelo entrypoint `app.py` com Streamlit. Componentes Desktop antigos ainda existentes no repositório são código legado e não integram o fluxo ativo.
 
 ---
 
@@ -107,13 +114,15 @@ O Financeiro Pro utiliza uma aplicação monolítica organizada em camadas, com 
                ▼
 ┌──────────────────────────────┐
 │           Services           │
-│     regras e casos de uso    │
+│ regras de domínio e casos de │
+│             uso              │
 └──────────────┬───────────────┘
                │
                ▼
 ┌──────────────────────────────┐
-│          Repository          │
-│      acesso à persistência   │
+│ Adaptadores de persistência  │
+│ services/database.py e      │
+│ services/supabase_client.py  │
 └──────────────┬───────────────┘
                │
                ▼
@@ -126,10 +135,10 @@ O Financeiro Pro utiliza uma aplicação monolítica organizada em camadas, com 
 
 ## 🧪 Ambientes e demonstração
 
-O projeto mantém ambientes isolados para produção, homologação e testes.
-Consulte [docs/DEMO_E_TESTES.md](docs/DEMO_E_TESTES.md) para configurar o
-Supabase demo, executar migrations, carregar dados fictícios e iniciar a
-aplicação no ambiente correto.
+O projeto mantém ambientes separados para produção (`production`), demonstração (`demo`) e desenvolvimento local (`local`).
+Consulte [docs/DEMO_E_TESTES.md](docs/DEMO_E_TESTES.md) para configurar os
+ambientes local e demo, executar migrations, carregar dados fictícios e
+trabalhar com réplicas locais anonimizadas sem misturar credenciais ou dados.
 
 ## 📚 Documentação e regras do produto
 

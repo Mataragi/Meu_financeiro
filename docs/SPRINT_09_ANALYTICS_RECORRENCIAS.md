@@ -208,7 +208,7 @@ Não implementar mais de um item da Sprint por execução. Cada item deve possui
 - [x] Filtros analíticos também restringem a listagem administrativa.
 - [x] Status e busca continuam controlando somente a listagem; não alteram os agregados.
 - [x] Opções de categoria e forma de pagamento preservam valores históricos encontrados nos registros.
-- [ ] Ações administrativas existentes permanecem funcionais após a integração dos filtros.
+- [x] Ações administrativas existentes permanecem funcionais após a integração dos filtros; regressões de Service para criação/edição/pausa/reativação/cancelamento e AppTest para exclusão com confirmação/cancelamento.
 - [x] Nenhuma migration ou escrita em produção foi executada nesta etapa.
 
 ## 9. Riscos e limites conhecidos
@@ -232,7 +232,7 @@ Não implementar mais de um item da Sprint por execução. Cada item deve possui
 
 ## 11. Estado de execução
 
-Os itens 09.1 a 09.4 estão concluídos; o layout simplificado foi conferido e aprovado em viewport Mobile. O item 09.5 implementa filtros analíticos de tipo, categoria e forma de pagamento, aplicados tanto aos agregados quanto à listagem. Status e busca permanecem restritos à administração e não alteram o universo financeiro. `services/recurrence_analytics_service.py` mantém a geração de ocorrências, indicadores mensal/anual, distribuições e série mensal, sem acesso direto ao banco ou à interface. `components/mobile_recurrences.py` apresenta um resumo mensal compacto e um único gráfico horizontal de despesas por categoria, no padrão visual de Transações, seguido da listagem administrativa.
+Os itens 09.1 a 09.6 estão concluídos. O layout simplificado e os filtros analíticos foram conferidos e aprovados em viewport Mobile. Os filtros de tipo, categoria e forma de pagamento atualizam agregados e listagem; status e busca permanecem restritos à administração e não alteram o universo financeiro. `services/recurrence_analytics_service.py` mantém a geração de ocorrências, indicadores mensal/anual, distribuições e série mensal, sem acesso direto ao banco ou à interface. `components/mobile_recurrences.py` apresenta um resumo mensal compacto e um único gráfico horizontal de despesas por categoria, no padrão visual de Transações, seguido da listagem administrativa.
 
 O serviço expõe `calcular_indicador_mensal(recorrencias, referencia)`, `calcular_projecao_anual(recorrencias, ano, referencia)`, `distribuir_despesas_por_categoria(recorrencias, referencia)`, `distribuir_despesas_por_forma_pagamento(recorrencias, referencia)` e `calcular_serie_mensal_projecao_anual(recorrencias, ano, referencia)`. As distribuições consideram somente despesas do mês programado. Os percentuais usam como denominador apenas os valores conhecidos; grupos sem valor continuam presentes com contagem própria. Percentual fica `None` quando não há total conhecido para calcular a participação. Rótulos históricos de forma de pagamento são preservados; aliases reconhecidos são normalizados apenas para determinar a regra de competência financeira, sem alterar o rótulo exibido.
 
@@ -240,6 +240,6 @@ A série mensal gera todos os meses do horizonte, inclusive meses sem ocorrênci
 
 O indicador mensal agrupa pela competência programada; a projeção anual e a série agrupam pela competência financeira, iniciando no mês de referência para o ano corrente ou em janeiro para anos futuros. Para Crédito, a ocorrência do mês anterior pode integrar a primeira competência do horizonte, conforme DEC-019. A elegibilidade continua centralizada em `recurrence_service.elegivel_para_competencia`; a data programada é obtida por `recurrence_service.data_programada_no_periodo`.
 
-**Validação dos itens 09.5 e 09.6:** testes direcionados e suíte completa aprovados (`534 passed, 13 skipped`). Os testes cobrem filtros analíticos, preservação de valores históricos, independência dos filtros administrativos e operações de criação, edição, pausa, reativação, cancelamento e exclusão. `compileall` e `git diff --check` também aprovados.
+**Validação dos itens 09.5 e 09.6:** testes direcionados e suíte completa aprovados (`534 passed, 13 skipped`). Os testes cobrem filtros analíticos, preservação de valores históricos, independência dos filtros administrativos e lifecycle: criação, edição, pausa, reativação, cancelamento e exclusão. A exclusão e seu cancelamento foram validados por AppTest; as demais transições foram cobertas no Service. `compileall` e `git diff --check` também aprovados.
 
 A camada visual usa data local de `America/Sao_Paulo`, apresenta valores conhecidos sem transformar valores nulos em zero e mantém explícita a distinção entre mês programado e competência financeira do Crédito. A listagem administrativa foi preservada abaixo do painel. O AppTest confirma um indicador principal, um gráfico de categorias, ausência de tabelas e seletor anual na tela principal, além do alerta de valores ausentes. O usuário conferiu e aprovou o layout em viewport Mobile. Os filtros analíticos são apresentados em um expander para não competir com o resumo visual. Não houve alteração no schema, migrations, materialização ou dados financeiros. Nenhuma escrita em produção foi executada.

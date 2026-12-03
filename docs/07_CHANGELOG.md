@@ -12,11 +12,18 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 
 ## Added
 
+- Réplica local anonimizada: exportação read-only da produção para pacote compactado com SHA-256 e anonimização de textos livres; importação separada apenas no PostgreSQL local, com dry-run padrão e confirmação explícita para substituição transacional.
+- ADR-010: isolamento explícito dos ambientes de execução e das réplicas locais.
+- Cliente Supabase com seleção fail-closed entre `production`, `demo` e `local`; o modo local aceita somente loopback na porta 54321 e não lê credenciais remotas.
+- Inicialização tardia do cliente Supabase e contagem de chamadas reais `execute()` por interação, integrada aos logs `[PERF]`.
+- Isolamento Mobile ampliado com fragmentos para formulário/lista de Recorrências e áreas de Ações, Ferramentas e Dívidas Informais na barra lateral.
+- Indicadores de posição financeira consolidados com saldo inicial configurável, data-base, caixa por liquidação efetiva, resultado por competência e saldo projetado; saldo de abertura é transportado por cálculo, sem lançamentos de fechamento.
 - DEC-036: regras de negócio para projeção de recorrências somente com regras atualmente Ativas, vigência inclusiva e tratamento explícito de valores desconhecidos.
 
 - Serviço de Analytics de Recorrências com geração de ocorrências, indicadores mensal/anual, distribuição de despesas por categoria/forma de pagamento e série mensal reconciliada; valores ausentes preservados, aliases reconhecidos de Crédito tratados pela competência da fatura e rótulos textuais mantidos.
 - Painel Mobile de Recorrências simplificado com resumo mensal e um gráfico horizontal de despesas por categoria no padrão visual de Transações; filtros de tipo, categoria e forma de pagamento atualizam agregados e listagem, enquanto status e busca permanecem administrativos.
 - Backup de transações CSV versão 1 com UUID, contagem declarada e checksum SHA-256 para detectar arquivos incompletos, misturados ou alterados.
+- Migration `20261202000000_add_atomic_recurrence_deletion.sql`: exclusão transacional de regra recorrente, preservando as transações materializadas sem vínculo com a regra.
 - Leitura de backup sem inferência automática de tipos, validação integral de colunas e preservação de formas de pagamento legadas.
 - Compatibilidade de restauração com CSVs legados sem metadados de versão, mantendo validação estrita de campos conhecidos.
 

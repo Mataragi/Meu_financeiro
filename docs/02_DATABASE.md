@@ -2,9 +2,9 @@
 
 # Database Documentation
 
-**Versão:** 1.1
+**Versão:** 1.2
 **Status:** Documento Vivo
-**Última atualização:** 27 de novembro de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -64,31 +64,16 @@ Misturar conceitos em uma única tabela deve ser evitado.
 
 # 3. Modelo Atual
 
-O sistema possui três tabelas principais.
+O banco utiliza quatro tabelas no fluxo atual da aplicação:
 
-```
-transacoes
+- `transacoes`: fatos do fluxo financeiro;
+- `recorrencias`: regras de geração de ocorrências;
+- `dividas_informais`: controle separado de empréstimos entre pessoas;
+- `configuracao_disponibilidade`: configuração consolidada do saldo inicial e data-base.
 
-↓
-
-Fluxo Financeiro
-```
-
-```
-dividas_informais
-
-↓
-
-Controle de Dívidas
-```
-
-```
-recorrencias
-
-↓
-
-Regras de geração futura
-```
+A tabela `usuarios`, criada pelo schema inicial, permanece como legado e não
+participa da autenticação nem do fluxo atual. O produto ainda não possui
+Supabase Auth nem isolamento multiusuário.
 
 ---
 
@@ -351,7 +336,34 @@ materializa somente o mês corrente; não há scheduler externo nesta etapa.
 
 ---
 
-# 7. Tabela: dividas_informais
+# 7. Tabela: configuracao_disponibilidade
+
+## Responsabilidade
+
+Armazenar a única configuração consolidada de disponibilidade do produto.
+Não representa transação, conta individual ou patrimônio.
+
+## Campos
+
+| Campo | Finalidade |
+|--------|------------|
+| id | Chave fixa, atualmente restrita ao valor 1 |
+| saldo_inicial | Valor consolidado disponível na data-base |
+| data_base | Início do dia a partir do qual o saldo informado é válido |
+| criado_em | Instante de criação |
+| atualizado_em | Instante da última atualização |
+
+A tabela foi criada pela migration
+`20261114182454_add_financial_position_foundation.sql` e possui RLS habilitado.
+A aplicação utiliza somente o backend Streamlit com `service_role`; os papéis
+`anon` e `authenticated` não recebem acesso. `services/disponibilidade_service.py`
+valida os valores, persiste a configuração `id=1` e invalida seu cache após
+uma gravação bem-sucedida. Ausência de configuração é diferente de saldo zero.
+Consulte `docs/10_FINANCIAL_INDICATORS.md`.
+
+---
+
+# 8. Tabela: dividas_informais
 
 ## Responsabilidade
 
@@ -387,7 +399,7 @@ alterados pelo payload de edição. Consulte DEC-033.
 
 ---
 
-# 8. Relacionamentos
+# 9. Relacionamentos
 
 As tabelas históricas não possuíam chaves estrangeiras entre si. A fundação de
 Recorrências introduziu uma chave estrangeira opcional de `transacoes` para
@@ -400,7 +412,11 @@ Há dois vínculos distintos no domínio de transações:
 **Recorrências:** uma regra em `recorrencias` pode originar várias transações;
 cada ocorrência mantém `recorrencia_id` e `competencia_ocorrencia` enquanto
 estiver vinculada à regra. Na exclusão da regra, os vínculos são removidos e as
-transações históricas permanecem independentes, conforme DEC-035.
+transações históricas permanecem independentes, conforme DEC-035. A operação
+utiliza a RPC `public.excluir_recorrencia(bigint)`, instalada pela migration
+`20261202000000_add_atomic_recurrence_deletion.sql`. A função bloqueia a regra,
+desvincula as ocorrências e exclui a regra na mesma transação; a execução é
+concedida somente a `service_role`.
 
 **Parcelamentos:** várias transações independentes podem compartilhar o mesmo
 `grupo_parcelamento`. Esse identificador agrupa parcelas relacionadas, sem
@@ -408,7 +424,7 @@ transformá-las em uma única transação.
 
 ---
 
-# 9. Fluxo das Informações
+# 10. Fluxo das Informações
 
 Cadastro
 
@@ -438,7 +454,7 @@ Interface
 
 ---
 
-# 10. Convenções
+# 11. Convenções
 
 Todos os novos campos devem seguir:
 
@@ -449,7 +465,7 @@ Todos os novos campos devem seguir:
 
 ---
 
-# 11. Regras de Evolução
+# 12. Regras de Evolução
 
 Novas funcionalidades devem criar novas tabelas apenas quando representarem um novo domínio.
 
@@ -459,7 +475,7 @@ Alterações estruturais em `transacoes` devem preservar dados históricos sempr
 
 ---
 
-# 12. Domínios Planejados
+# 13. Domínios Planejados
 
 O Financeiro Pro deverá crescer através de novos domínios.
 
@@ -478,21 +494,6 @@ Exemplos
 - Corretora
 - Criptomoedas
 - Outros investimentos
-
----
-
-## Recorrências
-
-Responsável pelas regras de geração automática.
-
-Não armazena pagamentos; as ocorrências materializadas permanecem em
-`transacoes` como fatos financeiros independentes.
-
-Na exclusão de uma regra, a RPC `excluir_recorrencia(bigint)` desvincula
-atomicamente as ocorrências históricas (`recorrencia_id` e
-`competencia_ocorrencia` tornam-se nulos) e remove somente a regra. Os
-lançamentos, seus valores, datas e status são preservados. A função é restrita
-a `service_role`; consulte a DEC-035.
 
 ---
 
@@ -516,7 +517,7 @@ Ainda não categorizadas.
 
 ---
 
-# 13. Decisão Arquitetural Importante
+# 14. Decisão Arquitetural Importante
 
 A tabela transacoes representa fluxo financeiro.
 
@@ -558,7 +559,7 @@ Essa decisão evita distorções em:
 
 ---
 
-# 14. Expansão Planejada
+# 15. Expansão Planejada
 
 Arquitetura futura
 
@@ -614,7 +615,7 @@ Cada tabela possuirá responsabilidade única.
 
 ---
 
-# 15. Princípios
+# 16. Princípios
 
 O banco seguirá permanentemente os seguintes princípios.
 
@@ -630,7 +631,7 @@ O banco seguirá permanentemente os seguintes princípios.
 
 ---
 
-# 16. Considerações Finais
+# 17. Considerações Finais
 
 O banco de dados do Financeiro Pro foi projetado para evoluir junto com o produto.
 

@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** Julho de 2026
+**Última atualização:** 02 de dezembro de 2026
 
 ---
 
@@ -276,6 +276,41 @@ Menor retrabalho.
 Maior estabilidade.
 
 Arquitetura mais consistente.
+
+---
+
+# ADR-010
+
+## Isolamento explícito dos ambientes de execução e das réplicas locais
+
+### Contexto
+
+O projeto utiliza Supabase em produção, mantém um projeto separado para demonstração e possui um ambiente local baseado no Supabase CLI. A evolução também introduziu um fluxo para copiar dados estruturais de produção para testes locais.
+
+### Problema
+
+A seleção implícita de credenciais ou a reutilização de configurações entre ambientes poderia direcionar leituras ou gravações para o projeto errado. Uma cópia local de dados financeiros também poderia ser confundida com um backup público ou com um conjunto totalmente anonimizado.
+
+### Decisão
+
+A aplicação seleciona explicitamente o ambiente por `FINANCEIRO_PRO_ENV`, aceitando somente `production`, `demo` ou `local`. O padrão permanece `production` para preservar o comportamento da implantação atual. O modo `local` não lê secrets remotos e aceita somente a API em loopback na porta `54321`. O modo `demo` exige credenciais próprias e bloqueia a reutilização do host de produção.
+
+A extração de dados de produção e sua importação local permanecem em scripts separados: a exportação executa somente `SELECT`, exige confirmação explícita e substitui textos livres por rótulos estáveis; a importação tem destino fixo no PostgreSQL local, dry-run como padrão e substituição transacional somente com confirmação explícita.
+
+### Consequências
+
+- A seleção de ambiente falha de forma fechada quando a configuração é inválida ou incompleta.
+- Credenciais locais não dependem do arquivo `secrets.toml` de produção.
+- O pacote de réplica não contém textos livres identificáveis, mas ainda preserva valores, datas, IDs, categorias, status e padrões de movimentação. Portanto, continua sendo informação financeira confidencial.
+- A importação da réplica é destrutiva para o banco local e não deve ser executada contra produção ou demo.
+- A configuração de produção continua sendo o padrão da aplicação; executar localmente exige definir `FINANCEIRO_PRO_ENV=local` no processo.
+
+### Referências de implementação
+
+- `services/supabase_client.py`
+- `scripts/replicar_producao_local.py`
+- `scripts/importar_replica_local.py`
+- `docs/DEMO_E_TESTES.md`
 
 ---
 

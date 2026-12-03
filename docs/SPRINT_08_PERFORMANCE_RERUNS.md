@@ -1,8 +1,9 @@
 # Sprint 08 — Performance e isolamento de interações Mobile
 
-**Status:** implementação local concluída; validação manual após deploy pendente
-**Data:** 28 de novembro de 2026
-**Escopo:** execução da interface Mobile, histórico de transações e geração de backup
+**Status:** implementação local concluída e ampliada; validação manual no Streamlit Cloud após deploy pendente
+**Data inicial:** 28 de novembro de 2026
+**Última atualização:** 02 de dezembro de 2026
+**Escopo:** execução dos principais fluxos da interface Mobile, histórico de transações, Recorrências, barra lateral e geração de backup
 **Banco de dados:** nenhuma alteração; nenhuma migration
 
 ---
@@ -75,7 +76,7 @@ O tratamento de falha e o comportamento para histórico vazio foram preservados.
 ## 3. Compatibilidade e riscos
 
 - O projeto fixa Streamlit 1.56.0, versão que oferece `st.fragment` e geração de downloads sob demanda.
-- Os Services, o Repository, o Supabase, as regras de domínio e o contrato financeiro não foram alterados.
+- Na implementação inicial dos itens 2.1 a 2.3, Services, persistência, Supabase, regras de domínio e contrato financeiro não foram alterados. Uma extensão posterior acrescentou instrumentação e inicialização tardia do cliente, documentadas na seção 6.
 - Não houve consulta, escrita, migration ou alteração no banco de produção durante esta implementação.
 - A suíte AppTest exercita o fluxo funcional, mas não comprova o tempo de rerun parcial no navegador. A confirmação de isolamento deverá ser feita no Streamlit Cloud após o deploy.
 - A criação, edição, duplicação e exclusão devem continuar solicitando atualização completa somente após a persistência confirmada.
@@ -96,3 +97,16 @@ O tratamento de falha e o comportamento para histórico vazio foram preservados.
 ## 5. Próxima investigação
 
 Após a validação manual, comparar os novos logs com a linha de base. Se o rerun completo continuar lento em filtros de competência ou ações da barra lateral, avaliar separadamente a frequência da sincronização de recorrências, o cache das regras e a renderização de indicadores. Não alterar o lifecycle de recorrências sem testes específicos para criação, edição, pausa, reativação e materialização idempotente.
+
+---
+
+## 6. Extensão implementada após a primeira etapa
+
+A evolução posterior ampliou o isolamento de interações para outros fluxos Mobile:
+
+- `components/mobile.py` encapsula as áreas de Ações de transações, Ferramentas e Dívidas Informais em fragmentos independentes da renderização principal.
+- `components/mobile_recurrences.py` isola o formulário e a listagem/gestão de Recorrências em fragmentos próprios. Filtros e ações administrativas locais não precisam reconstruir a aplicação inteira; persistências bem-sucedidas continuam solicitando atualização completa quando necessário.
+- `services/performance.py` agrupa duração, resultado, chamadas reais ao Supabase e cálculos relevantes por interação. A contagem usa um `ContextVar` para manter contexto em chamadas aninhadas e não registra argumentos nem conteúdo financeiro.
+- `services/supabase_client.py` inicializa o cliente apenas no primeiro acesso ao banco e envolve os builders de `table`/`rpc` para contar execuções efetivas de `execute()`.
+
+A extensão está coberta pelos testes Mobile e de fronteira de leitura. A suíte automatizada não comprova, por si só, a redução real de latência no navegador/Cloud. Por isso, os critérios de validação manual após deploy permanecem pendentes.
