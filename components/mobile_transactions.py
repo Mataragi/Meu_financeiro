@@ -511,6 +511,20 @@ def _render_edicao_inline(registro):
         value=valor_atual,
         key=f"edit_valor_inline_{registro_id}",
     )
+    tipo_atual = registro.get("tipo")
+    opcoes_tipo = [TIPO_RECEITA, TIPO_DESPESA]
+    tipo_inicial = tipo_atual if tipo_atual in opcoes_tipo else TIPO_DESPESA
+    novo_tipo = st.selectbox(
+        "Tipo",
+        opcoes_tipo,
+        index=opcoes_tipo.index(tipo_inicial),
+        help=(
+            "Altera somente este lançamento. Se ele veio de uma recorrência, "
+            "a regra e as demais ocorrências permanecem inalteradas."
+        ),
+        key=f"edit_tipo_inline_{registro_id}",
+    )
+
     categoria_atual = registro.get("categoria", "Sem categoria")
     nova_categoria = st.selectbox(
         "Categoria",
@@ -644,6 +658,7 @@ def _render_edicao_inline(registro):
                 dados_atualizacao = {
                     "descricao": nova_descricao.strip(),
                     "valor": novo_valor,
+                    "tipo": novo_tipo,
                     "categoria": nova_categoria,
                     "status": novo_status,
                     "vencimento": novo_vencimento,

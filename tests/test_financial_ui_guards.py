@@ -95,3 +95,69 @@ mobile_transactions._render_edicao_inline({
     assert captured["dados"]["forma_pagamento"] == "Crédito"
     assert captured["dados"]["status"] == "Pago"
     assert "data_liquidacao" not in captured["dados"]
+
+
+def test_transaction_type_can_be_corrected_without_changing_other_fields(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        mobile_transactions,
+        "atualizar_registro",
+        lambda registro_id, dados: captured.update(
+            registro_id=registro_id, dados=dados
+        ),
+    )
+
+    app = AppTest.from_string(
+        """
+from components import mobile_transactions
+mobile_transactions._render_edicao_inline({
+    "id": 9010,
+    "descricao": "SupergasBras",
+    "valor": 75.0,
+    "tipo": "Receita",
+    "categoria": "Moradia",
+    "forma_pagamento": "PIX",
+    "status": "Pendente",
+    "vencimento": 15,
+    "data_transacao": "2026-12-01",
+    "recorrencia_id": 11,
+})
+"""
+    ).run()
+
+    tipo = next(item for item in app.selectbox if item.label == "Tipo")
+    assert tipo.value == "Receita"
+    assert tipo.options == ["Receita", "Despesa"]
+
+    tipo.set_value("Despesa").run()
+    next(item for item in app.button if item.label == "💾 Salvar").click().run()
+
+    assert not app.exception
+    assert captured["registro_id"] == 9010
+    assert captured["dados"]["tipo"] == "Despesa"
+    assert "recorrencia_id" not in captured["dados"]
+    assert "competencia_ocorrencia" not in captured["dados"]
+    assert captured["dados"]["descricao"] == "SupergasBras"
+    assert captured["dados"]["valor"] == 75.0
+
+
+def test_transaction_type_edit_defaults_to_expense_when_type_is_missing(monkeypatch):
+    monkeypatch.setattr(mobile_transactions, "atualizar_registro", lambda *_args: None)
+
+    app = AppTest.from_string(
+        """
+from components import mobile_transactions
+mobile_transactions._render_edicao_inline({
+    "id": 9011,
+    "descricao": "Registro legado",
+    "valor": 50.0,
+    "categoria": "Moradia",
+    "forma_pagamento": "PIX",
+    "status": "Pendente",
+})
+"""
+    ).run()
+
+    tipo = next(item for item in app.selectbox if item.label == "Tipo")
+    assert not app.exception
+    assert tipo.value == "Despesa"
