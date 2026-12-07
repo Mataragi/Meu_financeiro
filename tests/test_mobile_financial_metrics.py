@@ -2,7 +2,6 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
-import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from components import mobile

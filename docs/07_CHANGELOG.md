@@ -11,6 +11,11 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 # [Unreleased]
 
 ## Added
+- Sprint 11: GitHub Actions executa Ruff, compilação e suíte completa com PostgreSQL efêmero; workflow sem secrets e com `contents: read`.
+- `requirements-dev.txt` fixa Ruff 0.17.6; SDK Supabase fixado em 2.31.0 após validação no ambiente do projeto.
+- `scripts/run_local.sh` inicia o app somente com Supabase local, exigindo credenciais loopback e definindo `FINANCEIRO_PRO_ENV=local` no processo.
+- Testes PostgreSQL reais para exclusão atômica de recorrências, preservação das transações, falha/rollback e privilégios de execução.
+- DEC-038: contrato de qualidade automatizada antes da integração.
 - Sprint 10 e DEC-037: saldo projetado passou a incorporar ocorrências recorrentes futuras ainda não materializadas, com deduplicação pela chave da ocorrência, competência de Crédito pela DEC-019 e sinalização de valores desconhecidos.
 - Previsão recorrente integrada ao Financial Service sem materialização ou escrita no banco durante a leitura dos indicadores.
 - Testes de projeção recorrente, duplicidade, edição da regra, status, valores ausentes e virada de ano.
@@ -26,7 +31,7 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 - Serviço de Analytics de Recorrências com geração de ocorrências, indicadores mensal/anual, distribuição de despesas por categoria/forma de pagamento e série mensal reconciliada; valores ausentes preservados, aliases reconhecidos de Crédito tratados pela competência da fatura e rótulos textuais mantidos.
 - Painel Mobile de Recorrências simplificado com resumo mensal e um gráfico horizontal de despesas por categoria no padrão visual de Transações; filtros de tipo, categoria e forma de pagamento atualizam agregados e listagem, enquanto status e busca permanecem administrativos.
 - Backup de transações CSV versão 1 com UUID, contagem declarada e checksum SHA-256 para detectar arquivos incompletos, misturados ou alterados.
-- Migration `20261202000000_add_atomic_recurrence_deletion.sql`: exclusão transacional de regra recorrente, preservando as transações materializadas sem vínculo com a regra.
+- Migration `20261202160424_add_atomic_recurrence_deletion.sql`: timestamp local alinhado ao histórico remoto de produção; definição da RPC e privilégios confirmados por leitura.
 - Leitura de backup sem inferência automática de tipos, validação integral de colunas e preservação de formas de pagamento legadas.
 - Compatibilidade de restauração com CSVs legados sem metadados de versão, mantendo validação estrita de campos conhecidos.
 

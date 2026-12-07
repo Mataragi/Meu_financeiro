@@ -1,4 +1,3 @@
-import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from components import mobile, mobile_transactions

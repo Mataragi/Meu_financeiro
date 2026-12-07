@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 02 de dezembro de 2026
+**Última atualização:** 07 de dezembro de 2026
 
 ---
 
@@ -1034,7 +1034,7 @@ As decisões do Financeiro Pro devem seguir:
 ## DEC-035
 ### Excluir uma regra de recorrência preserva os lançamentos já materializados.
 
-**Status:** aprovada e implementada no código; migration `20261202000000_add_atomic_recurrence_deletion.sql` versionada no repositório. Aplicação em ambientes Supabase remotos não foi confirmada nesta auditoria.
+**Status:** aplicada e verificada no projeto de produção em 07 de dezembro de 2026. O histórico remoto registra a versão `20261202160424`, e a definição da RPC e suas permissões foram comparadas com o SQL local. O projeto demo está pausado e não foi verificado.
 
 - A exclusão remove definitivamente a regra da tabela `recorrencias`.
 - As transações já geradas permanecem em `transacoes`, sem alteração de valor, tipo, categoria, forma de pagamento, status, datas ou competência financeira.
@@ -1094,3 +1094,19 @@ O objetivo deste documento não é impedir mudanças. É garantir que toda mudan
 **Justificativa:** aproximar o saldo projetado dos compromissos financeiros futuros sem confundir regras recorrentes com caixa realizado, preservar transações materializadas como fonte de verdade e impedir dupla contagem.
 
 **Referência de implementação:** docs/SPRINT_10_INDICADORES_CONSOLIDADOS.md.
+
+
+---
+
+## DEC-038
+### A integração de código deve passar por uma esteira automatizada de qualidade.
+
+**Status:** implementada localmente na Sprint 11; publicação e primeira execução no GitHub Actions pendentes.
+
+- Pull requests e pushes para `main` executam Ruff, compilação dos módulos Python e a suíte completa de testes.
+- A suíte PostgreSQL é executada com `FINANCEIRO_PRO_TEST_POSTGRES=1`, usando container efêmero e sem rede.
+- O workflow possui somente permissão `contents: read` e não recebe secrets do Supabase.
+- `requirements-dev.txt` concentra ferramentas de desenvolvimento sem adicionar Ruff às dependências de runtime.
+- A configuração inicial de Ruff habilita erros de sintaxe, importação, nomes indefinidos e regras fundamentais; regras estilísticas adicionais serão adotadas incrementalmente após revisão do legado.
+
+**Justificativa:** bloquear regressões conhecidas antes da integração, reproduzir localmente a validação e evitar que a qualidade dependa apenas de execução manual.

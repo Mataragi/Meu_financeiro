@@ -414,7 +414,7 @@ cada ocorrência mantém `recorrencia_id` e `competencia_ocorrencia` enquanto
 estiver vinculada à regra. Na exclusão da regra, os vínculos são removidos e as
 transações históricas permanecem independentes, conforme DEC-035. A operação
 utiliza a RPC `public.excluir_recorrencia(bigint)`, instalada pela migration
-`20261202000000_add_atomic_recurrence_deletion.sql`. A função bloqueia a regra,
+`20261202160424_add_atomic_recurrence_deletion.sql`. A função bloqueia a regra,
 desvincula as ocorrências e exclui a regra na mesma transação; a execução é
 concedida somente a `service_role`.
 

@@ -1,5 +1,4 @@
 import streamlit as st
-import pandas as pd
 
 from utils.formatacao import formatar_real
 from utils.status import STATUS_PENDENTE

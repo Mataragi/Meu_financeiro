@@ -4,7 +4,7 @@
 
 **Versão:** 1.0
 **Status:** Documento Vivo
-**Última atualização:** 02 de dezembro de 2026
+**Última atualização:** 07 de dezembro de 2026
 
 ---
 

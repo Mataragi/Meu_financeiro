@@ -74,6 +74,8 @@ O sistema atualmente possui:
 
 ✔ Documentação
 
+◐ CI GitHub Actions implementada localmente na Sprint 11; primeira execução remota pendente
+
 A partir deste ponto o projeto entra na fase de consolidação.
 
 ---
@@ -82,7 +84,7 @@ A partir deste ponto o projeto entra na fase de consolidação.
 
 Status
 
-🟠 Em Desenvolvimento
+🟡 Em consolidação. O cache compartilhado, o normalizador central de status e as principais fronteiras de leitura já existem. Permanecem a redução dos módulos extensos, o isolamento de Streamlit na infraestrutura e a validação operacional dos ambientes.
 
 Objetivo
 
@@ -114,11 +116,11 @@ Status
 
 Status
 
-🟡
+🟠 Parcial. Os domínios possuem Services próprios, mas Transaction Service, Analytics de Recorrências e a fachada `database.py` ainda concentram responsabilidades que podem ser separadas incrementalmente.
 
 Objetivo
 
-Separar responsabilidades.
+Separar responsabilidades sem refatorações amplas e sem alterar contratos financeiros já validados.
 
 ---
 
@@ -156,7 +158,7 @@ Manter uma interface única, mobile-first, com fluxos consistentes e sem depend�
 
 Status
 
-🟡
+🟡 Base centralizada implementada para status e tipos financeiros; revisão de aliases históricos, categorias e nomenclatura permanece incremental.
 
 Objetivo
 
@@ -169,6 +171,19 @@ Padronizar:
 - categorias
 
 - organização dos módulos
+
+### Segurança operacional e ambientes
+
+Status
+
+🟠 Pendente de homologação da hospedagem.
+
+- Produção Supabase: `ACTIVE_HEALTHY`; RLS habilitado nas tabelas públicas verificadas e privilégios de tabela observados somente para `service_role`.
+- A RPC `excluir_recorrencia(bigint)` está aplicada em produção e permite execução somente por `service_role`.
+- A aplicação usa `service_role` no backend e ainda não possui Supabase Auth ou isolamento por usuário. A configuração de acesso privado/allow-list no Streamlit Cloud precisa ser conferida manualmente antes de qualquer exposição pública.
+- `FINANCEIRO_PRO_ENV` continua com padrão `production` no código. O script `scripts/run_local.sh` força `local` e exige credenciais loopback. Não alterar o padrão antes de confirmar e configurar a variável no deploy, para evitar indisponibilidade.
+- Projeto Supabase demo está `INACTIVE`; não reativar sem decisão explícita sobre custo/uso.
+- O baseline `20260801000000` não consta no histórico remoto de produção. Não executar `db push` nesse projeto antes de reconciliar o histórico com `migration repair` e revisar o plano.
 
 ---
 
