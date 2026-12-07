@@ -134,21 +134,6 @@ def test_timeline_fragment_usa_frames_carregados_e_nao_consulta_servicos(monkeyp
         falha_leitura,
     )
 
-    dados = pd.DataFrame([{
-        "id": 901,
-        "descricao": "Conta de teste",
-        "valor": 120.0,
-        "tipo": "Despesa",
-        "status": "Pendente",
-        "categoria": "Utilidades",
-        "forma_pagamento": "PIX",
-        "mes": "OUTUBRO",
-        "ano": 2026,
-        "vencimento": 10,
-        "criado_em": "2026-10-01T12:00:00",
-        "data_liquidacao": None,
-    }])
-
     def renderizar_timeline():
         import pandas as pd
 

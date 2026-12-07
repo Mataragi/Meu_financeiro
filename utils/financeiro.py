@@ -51,5 +51,3 @@ def calcular_saldo_projetado(df, saldo_abertura=0):
 def calcular_saldo(df):
     """Compatibilidade: calcula saldo real sem abertura persistida."""
     return calcular_saldo_real(df, saldo_abertura=0)
-
-    return entradas - saidas_pagas

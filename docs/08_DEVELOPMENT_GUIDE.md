@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 02 de dezembro de 2026
+**Última atualização:** 07 de dezembro de 2026
 
 ---
 
@@ -347,6 +347,18 @@ Antes de finalizar uma implementação verificar:
 ☐ Changelog atualizado.
 
 ☐ Código testado.
+
+### Esteira automatizada
+
+Instale as ferramentas de desenvolvimento com `python -m pip install -r requirements-dev.txt`. O conjunto de verificações usado localmente e no GitHub Actions é:
+
+```bash
+ruff check app.py components services utils scripts tests
+python -m compileall -q app.py components services utils tests
+FINANCEIRO_PRO_TEST_POSTGRES=1 python -m pytest -q
+```
+
+A suíte PostgreSQL inicia um container efêmero com `--network=none` e o remove ao final. O workflow não recebe nem utiliza credenciais do Supabase.
 
 ---
 

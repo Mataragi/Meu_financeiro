@@ -13,7 +13,7 @@ def colorir_status(valor):
 def formatar_real(valor):
     try:
         return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    except:
+    except (TypeError, ValueError, OverflowError):
         return valor
 
 

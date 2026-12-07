@@ -58,8 +58,6 @@ def calcular_metricas(df_base, saldo_abertura=None):
     status = df["status"]
 
     saidas = df["tipo"] == TIPO_DESPESA
-    entradas = df["tipo"] == TIPO_RECEITA
-
     pagos = df[(status == STATUS_PAGO) & saidas]["valor"].sum()
     pendentes = df[(status == STATUS_PENDENTE) & saidas]["valor"].sum()
     return pagos, pendentes, calcular_saldo_real(

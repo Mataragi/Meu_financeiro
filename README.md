@@ -149,3 +149,18 @@ trabalhar com réplicas locais anonimizadas sem misturar credenciais ou dados.
 - [Documentação do banco](docs/02_DATABASE.md): estrutura e significado dos campos.
 - [Guia de desenvolvimento](docs/08_DEVELOPMENT_GUIDE.md): precedência documental
   e procedimento para resolver conflitos antes de implementar.
+- [Sprint 11](docs/SPRINT_11_ESTABILIZACAO_SEGURANCA.md): CI, validação das RPCs e
+  pendências de segurança operacional.
+
+
+## ✅ Qualidade e testes
+
+Instale as dependências de desenvolvimento com `python -m pip install -r requirements-dev.txt`. As verificações locais equivalentes à CI são:
+
+```bash
+ruff check app.py components services utils scripts tests
+python -m compileall -q app.py components services utils tests
+FINANCEIRO_PRO_TEST_POSTGRES=1 python -m pytest -q
+```
+
+O GitHub Actions executa essas verificações em pushes para `main` e pull requests. Os testes PostgreSQL usam container efêmero isolado da rede; não utilizam secrets nem banco Supabase remoto.
