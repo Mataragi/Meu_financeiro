@@ -764,3 +764,159 @@ def test_distribuicao_so_com_valores_desconhecidos_nao_inventa_percentuais():
         item.percentual_conhecido is None
         for item in distribuicao.itens
     )
+
+
+def test_previsao_financeira_inclui_ocorrencia_futura_nao_materializada():
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [_recorrencia(dia_programado=15)],
+        pd.DataFrame(),
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.receitas == Decimal("0.00")
+    assert previsao.despesas == Decimal("100.00")
+    assert previsao.quantidade_ocorrencias == 1
+    assert previsao.quantidade_sem_valor == 0
+
+
+def test_previsao_financeira_nao_duplica_ocorrencia_materializada():
+    transacoes = pd.DataFrame(
+        [{
+            "recorrencia_id": 11,
+            "competencia_ocorrencia": "2026-12-01",
+            "valor": 75,
+            "status": "Pendente",
+        }]
+    )
+
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [_recorrencia(dia_programado=15, valor=100)],
+        transacoes,
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.despesas == Decimal("0.00")
+    assert previsao.quantidade_ocorrencias == 0
+
+
+def test_previsao_financeira_usa_valor_da_transacao_materializada():
+    transacoes = pd.DataFrame(
+        [{
+            "recorrencia_id": 11,
+            "competencia_ocorrencia": "2026-12-01",
+            "valor": 75,
+            "status": "Pendente",
+        }]
+    )
+
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [_recorrencia(dia_programado=15, valor=150)],
+        transacoes,
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    # A regra não corrige nem complementa uma ocorrência já materializada.
+    assert previsao.despesas == Decimal("0.00")
+
+
+def test_previsao_financeira_preserva_valores_desconhecidos():
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [
+            _recorrencia(id=11, dia_programado=15, valor=100),
+            _recorrencia(id=12, dia_programado=20, valor=None),
+        ],
+        pd.DataFrame(),
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.despesas == Decimal("100.00")
+    assert previsao.quantidade_ocorrencias == 2
+    assert previsao.quantidade_sem_valor == 1
+
+
+def test_previsao_financeira_nao_reconstroi_competencia_financeira_passada():
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [_recorrencia(
+            dia_programado=5,
+            data_inicio="2026-11-01",
+            data_fim="2026-11-05",
+        )],
+        pd.DataFrame(),
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.despesas == Decimal("0.00")
+    assert previsao.quantidade_ocorrencias == 0
+
+
+def test_previsao_financeira_respeita_virada_de_ano_do_credito():
+    recorrencia = _recorrencia(
+        dia_programado=20,
+        forma_pagamento="Crédito",
+        data_inicio="2026-12-01",
+    )
+
+    dezembro = analytics.calcular_previsao_financeira_nao_materializada(
+        [recorrencia],
+        pd.DataFrame(),
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+    janeiro = analytics.calcular_previsao_financeira_nao_materializada(
+        [recorrencia],
+        pd.DataFrame(),
+        date(2027, 1, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert dezembro.despesas == Decimal("0.00")
+    assert janeiro.despesas == Decimal("100.00")
+    assert janeiro.quantidade_ocorrencias == 1
+
+
+def test_previsao_financeira_referencia_passada_nao_projeta_regras():
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [_recorrencia(dia_programado=15)],
+        pd.DataFrame(),
+        date(2026, 11, 30),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.despesas == Decimal("0.00")
+    assert previsao.quantidade_ocorrencias == 0
+
+
+def test_previsao_financeira_inclui_ocorrencia_do_mes_ainda_nao_materializada():
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [_recorrencia(dia_programado=5)],
+        pd.DataFrame(),
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.despesas == Decimal("100.00")
+    assert previsao.quantidade_ocorrencias == 1
+
+
+def test_previsao_financeira_considera_credito_do_mes_anterior_na_fatura_atual():
+    recorrencia = _recorrencia(
+        dia_programado=20,
+        forma_pagamento="Crédito",
+        data_inicio="2026-11-01",
+        data_fim="2026-11-30",
+    )
+
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        [recorrencia],
+        pd.DataFrame(),
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.despesas == Decimal("100.00")
+    assert previsao.quantidade_ocorrencias == 1

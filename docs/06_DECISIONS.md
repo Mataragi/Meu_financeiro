@@ -1075,3 +1075,22 @@ As decisões do Financeiro Pro devem seguir:
 O objetivo deste documento não é impedir mudanças. É garantir que toda mudança importante seja consciente, registrada e compreendida.
 
 ---
+
+
+## DEC-037
+### O saldo projetado incorpora ocorrências recorrentes futuras ainda não materializadas.
+
+**Status:** aprovada e implementada na Sprint 10.
+
+- O saldo projetado soma ao saldo disponível as receitas pendentes e subtrai as despesas pendentes materializadas, acrescentando também receitas e despesas de ocorrências recorrentes futuras ainda não materializadas.
+- A projeção considera regras atualmente Ativa e vigência inclusiva, da competência financeira do mês local atual até a referência selecionada. Ocorrências deste mês cujo dia programado já passou continuam previstas se ainda não foram materializadas; o mês programado anterior é considerado quando a regra do Crédito desloca a ocorrência para a fatura atual. Competências financeiras anteriores ao mês atual não são reconstruídas.
+- A identidade da ocorrência é recorrencia_id + competencia_ocorrencia. Se a chave existir em transacoes, o registro materializado prevalece e não há nova soma pela regra recorrente.
+- Alterar o valor da regra afeta somente ocorrências futuras ainda não materializadas; valores e status materializados permanecem independentes.
+- A competência de Crédito reutiliza a DEC-019 e o Transaction Service. A busca inclui o mês programado anterior quando necessário para uma fatura da competência selecionada.
+- Valores ausentes permanecem desconhecidos. A soma dos valores conhecidos é identificada como parcial e acompanhada da quantidade de ocorrências sem valor.
+- Recorrências previstas não alteram saldo_disponivel, que continua baseado exclusivamente em liquidações efetivas. A leitura é somente leitura e não materializa ocorrências.
+- A apresentação principal Mobile mantém Pago, Pendente, Saldo disponível e Saldo projetado. Saldo calculado e Resultado acumulado deixam de ser apresentados, mas os contratos de cálculo existentes são preservados nesta etapa.
+
+**Justificativa:** aproximar o saldo projetado dos compromissos financeiros futuros sem confundir regras recorrentes com caixa realizado, preservar transações materializadas como fonte de verdade e impedir dupla contagem.
+
+**Referência de implementação:** docs/SPRINT_10_INDICADORES_CONSOLIDADOS.md.

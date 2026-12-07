@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 02 de dezembro de 2026
+**Última atualização:** 07 de dezembro de 2026
 
 ---
 
@@ -61,6 +61,8 @@ O sistema atualmente possui:
 ✔ Posição financeira consolidada e saldo inicial configurável
 
 ✔ Recorrências com painel analítico Mobile
+
+✔ Indicadores principais consolidados com recorrências futuras (Sprint 10)
 
 ✔ Backup de transações versionado e verificável (restauração restrita a base vazia)
 

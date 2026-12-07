@@ -158,6 +158,10 @@ def _render_mobile_styles():
             margin: 4px 0 18px;
         }
 
+        .financeiro-pro-metrics-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
         .financeiro-pro-card {
             background: #ffffff;
             border: 1px solid #e6ece8;
@@ -418,7 +422,8 @@ def _render_filters():
 
 
 def _render_metric_cards(titulo, cards):
-    """Renderiza um grupo de três indicadores no padrão visual mobile."""
+    """Renderiza cartões no padrão visual mobile."""
+    quantidade_colunas = 2 if len(cards) == 2 else 3
     cards_html = "".join(
         f'<div class="financeiro-pro-card financeiro-pro-card-{card_class}">'
         f'<div class="financeiro-pro-card-label">{label}</div>'
@@ -428,7 +433,7 @@ def _render_metric_cards(titulo, cards):
     )
     st.markdown(
         f'<div class="financeiro-pro-metric-heading">{titulo}</div>'
-        f'<div class="financeiro-pro-metrics">{cards_html}</div>',
+        f'<div class="financeiro-pro-metrics financeiro-pro-metrics-{quantidade_colunas}">{cards_html}</div>',
         unsafe_allow_html=True,
     )
 
@@ -497,20 +502,18 @@ def _render_saldo_inicial_config(saldo_inicial):
 
 @medir_execucao("ui.metricas")
 def _render_metrics(df_base):
-    """Mostra resumo da competência e posição financeira consolidada."""
-    # Indicadores operacionais antigos: permanecem associados ao mês selecionado.
-    pagos, pendentes, saldo_mensal = calcular_metricas(df_base)
-    saldo_mensal_class = "positivo" if saldo_mensal >= 0 else "negativo"
+    """Mostra os quatro indicadores financeiros principais."""
+    pagos, pendentes, _saldo_mensal = calcular_metricas(df_base)
     _render_metric_cards(
         "RESUMO DO MÊS",
         (
             ("Pago", formatar_real(pagos), "pago"),
             ("Pendente", formatar_real(pendentes), "pendente"),
-            ("Saldo calculado", formatar_real(saldo_mensal), f"saldo {saldo_mensal_class}"),
         ),
     )
 
-    # Indicadores consolidados: usam o histórico completo, nunca o DataFrame filtrado.
+    # A posição é calculada com o histórico completo e regras recorrentes,
+    # independentemente dos filtros da Timeline.
     saldo_inicial = carregar_saldo_inicial()
     ano = st.session_state.get("ano_mobile")
     mes = st.session_state.get("mes_mobile")
@@ -527,7 +530,6 @@ def _render_metrics(df_base):
     if erro_referencia:
         cards_posicao = (
             ("Saldo disponível", "—", "saldo"),
-            ("Resultado acumulado", "—", "saldo"),
             ("Saldo projetado", "—", "saldo"),
         )
         _render_metric_cards("POSIÇÃO FINANCEIRA", cards_posicao)
@@ -538,7 +540,6 @@ def _render_metrics(df_base):
     elif posicao is None:
         cards_posicao = (
             ("Saldo disponível", "—", "saldo"),
-            ("Resultado acumulado", "—", "saldo"),
             ("Saldo projetado", "—", "saldo"),
         )
         _render_metric_cards("POSIÇÃO FINANCEIRA", cards_posicao)
@@ -546,13 +547,24 @@ def _render_metrics(df_base):
     else:
         saldo_class = "positivo" if posicao.saldo_disponivel >= 0 else "negativo"
         projetado_class = "positivo" if posicao.saldo_projetado >= 0 else "negativo"
-        resultado_class = "positivo" if posicao.resultado_acumulado >= 0 else "negativo"
         cards_posicao = (
             ("Saldo disponível", formatar_real(posicao.saldo_disponivel), f"saldo {saldo_class}"),
-            ("Resultado acumulado", formatar_real(posicao.resultado_acumulado), f"saldo {resultado_class}"),
             ("Saldo projetado", formatar_real(posicao.saldo_projetado), f"saldo {projetado_class}"),
         )
         _render_metric_cards("POSIÇÃO FINANCEIRA", cards_posicao)
+
+        ocorrencias_sem_valor = getattr(
+            posicao,
+            "ocorrencias_recorrentes_sem_valor",
+            0,
+        )
+        if ocorrencias_sem_valor:
+            st.caption(
+                "Projeção parcial: "
+                f"{ocorrencias_sem_valor} ocorrência(s) recorrente(s) "
+                "ativa(s) sem valor informado não entram na soma."
+            )
+
         saldo_abertura = getattr(posicao, "saldo_abertura_competencia", None)
         movimentacao_mes = getattr(posicao, "movimentacao_liquidada_competencia", None)
         inicio_periodo = getattr(posicao, "data_inicio_periodo_competencia", None)

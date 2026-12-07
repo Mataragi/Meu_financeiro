@@ -6,8 +6,9 @@ obrigações ainda abertas na data de referência.
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime
 from calendar import monthrange
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
@@ -51,6 +52,11 @@ class PosicaoFinanceira:
     saldo_projetado: Decimal
     receitas_previstas: Decimal
     despesas_previstas: Decimal
+    receitas_recorrentes_previstas: Decimal
+    despesas_recorrentes_previstas: Decimal
+    ocorrencias_recorrentes_previstas: int
+    ocorrencias_recorrentes_sem_valor: int
+    saldo_projetado_parcial: bool
     pendencias: pd.DataFrame
     pagamentos_legados_sem_data: int
     saldo_abertura_competencia: Decimal
@@ -72,8 +78,10 @@ def calcular_posicao_financeira(
     transacoes: pd.DataFrame | None,
     referencia: Any,
     saldo_inicial: SaldoInicialDisponibilidade,
+    recorrencias=None,
+    hoje: Any = None,
 ) -> PosicaoFinanceira:
-    """Calcula os três indicadores na data de referência.
+    """Calcula a posição financeira e inclui recorrências futuras não materializadas.
 
     ``data_base`` representa o início do seu dia: uma liquidação ocorrida
     nessa mesma data integra o saldo disponível normalmente.
@@ -166,7 +174,28 @@ def calcular_posicao_financeira(
             "Inconsistência no transporte do saldo entre competências."
         )
 
-    saldo_projetado = disponivel + receitas_previstas - despesas_previstas
+    from services.recurrence_analytics_service import (
+        calcular_previsao_financeira_nao_materializada,
+    )
+
+    data_local_atual = (
+        _normalizar_data(hoje, campo="data local atual")
+        if hoje is not None
+        else datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    )
+    previsao_recorrencias = calcular_previsao_financeira_nao_materializada(
+        recorrencias,
+        transacoes,
+        data_referencia,
+        hoje=data_local_atual,
+    )
+    saldo_projetado = (
+        disponivel
+        + receitas_previstas
+        - despesas_previstas
+        + previsao_recorrencias.receitas
+        - previsao_recorrencias.despesas
+    )
     return PosicaoFinanceira(
         referencia=data_referencia,
         saldo_disponivel=_arredondar(disponivel),
@@ -174,6 +203,11 @@ def calcular_posicao_financeira(
         saldo_projetado=_arredondar(saldo_projetado),
         receitas_previstas=_arredondar(receitas_previstas),
         despesas_previstas=_arredondar(despesas_previstas),
+        receitas_recorrentes_previstas=_arredondar(previsao_recorrencias.receitas),
+        despesas_recorrentes_previstas=_arredondar(previsao_recorrencias.despesas),
+        ocorrencias_recorrentes_previstas=previsao_recorrencias.quantidade_ocorrencias,
+        ocorrencias_recorrentes_sem_valor=previsao_recorrencias.quantidade_sem_valor,
+        saldo_projetado_parcial=previsao_recorrencias.quantidade_sem_valor > 0,
         pendencias=pd.DataFrame(pendencias),
         pagamentos_legados_sem_data=pagamentos_legados_sem_data,
         saldo_abertura_competencia=_arredondar(saldo_abertura_competencia),
@@ -193,17 +227,19 @@ def calcular_posicao_consolidada(
     referencia: Any,
     saldo_inicial: SaldoInicialDisponibilidade,
 ) -> PosicaoFinanceira:
-    """Calcula a posição usando o histórico já cacheado de transações.
+    """Calcula a posição usando históricos de transações e recorrências cacheados.
 
-    A importação é tardia para manter as funções de cálculo puras e fáceis de
-    testar sem cliente Supabase ou Streamlit.
+    As importações são tardias para manter o núcleo de cálculo sem cliente
+    Supabase ou Streamlit e facilitar testes isolados.
     """
     from services.transaction_service import carregar_historico_completo
+    from services.recurrence_service import listar_recorrencias
 
     return calcular_posicao_financeira(
         carregar_historico_completo(),
         referencia,
         saldo_inicial,
+        recorrencias=listar_recorrencias(),
     )
 
 

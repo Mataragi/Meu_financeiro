@@ -194,32 +194,69 @@ A interface depende da migração RPC 20261114182518_atomic_batch_liquidation.sq
 
 ## Indicadores na interface Mobile
 
-A lista de transações oferece filtros independentes de tipo (Todos,
-Receitas ou Despesas), status, categoria e forma de pagamento. O filtro de
-tipo normaliza os rótulos históricos Entrada/Saída para Receita/Despesa.
-Esses filtros afetam somente a lista e seus detalhes, nunca os indicadores.
+A apresentação principal possui quatro indicadores em dois grupos, todos
+independentes dos filtros da Timeline:
 
-A interface única Mobile apresenta dois grupos de três cartões, ambos
-independentes dos filtros da lista de transações:
-
-**Resumo do mês**, calculado somente sobre a competência selecionada:
+**Resumo do mês**, calculado sobre as despesas materializadas da competência
+selecionada:
 
 - Pago: total de despesas pagas na competência.
 - Pendente: total de despesas pendentes na competência.
-- Saldo calculado: receitas pagas menos despesas pagas na competência.
 
-**Posição financeira**, calculada pelo histórico completo:
+**Posição financeira**, calculada pelo histórico completo e pelas regras
+recorrentes futuras ainda não materializadas:
 
 - Saldo disponível: saldo inicial mais receitas e despesas efetivamente
-  liquidadas desde a data-base.
-- Resultado acumulado: receitas menos despesas por competência até a
-  referência selecionada.
-- Saldo projetado: saldo disponível acrescido das receitas pendentes e
-  reduzido pelas despesas pendentes até a referência.
+  liquidadas desde a data-base. Recorrências previstas nunca alteram este valor.
+- Saldo projetado: saldo disponível, acrescido das receitas pendentes e
+  reduzido pelas despesas pendentes materializadas até a referência, além das
+  receitas e despesas de ocorrências recorrentes futuras ainda não
+  materializadas cuja competência financeira esteja até a referência.
 
-Os grupos não se substituem. O resumo mensal preserva a leitura operacional
-utilizada anteriormente; a posição financeira acrescenta a visão consolidada
-de caixa, resultado e projeção.
+A fórmula do saldo projetado é:
+
+    saldo disponível
+    + receitas pendentes materializadas
+    - despesas pendentes materializadas
+    + receitas recorrentes não materializadas
+    - despesas recorrentes não materializadas
+
+A regra recorrente só entra quando está atualmente Ativa e a data programada
+está dentro da vigência inclusiva. A geração percorre as competências
+financeiras do mês local atual até a referência selecionada. Uma ocorrência
+deste mês cujo dia programado já passou continua prevista se ainda não foi
+materializada; o mês programado anterior também é considerado quando a regra
+do Crédito desloca a ocorrência para a fatura atual. Competências financeiras
+anteriores ao mês atual não recebem previsões retrospectivas.
+
+A ocorrência é identificada pela chave recorrencia_id +
+competencia_ocorrencia. Quando essa chave já existe em transacoes, o
+registro materializado é a fonte de verdade e a regra não é somada novamente,
+independentemente do status da transação. Assim, editar uma regra não altera
+valores de ocorrências já materializadas; a nova configuração vale somente
+para ocorrências futuras ainda não materializadas.
+
+A competência financeira das ocorrências de Crédito reutiliza a DEC-019 e
+transaction_service.calcular_competencia_credito: dias 1 a 4 pertencem à
+fatura do próprio mês; a partir do dia 5, à fatura seguinte. Uma ocorrência
+programada em dezembro pode, portanto, compor a competência de janeiro.
+
+Valores recorrentes nulos permanecem desconhecidos, não são tratados como
+zero. O valor conhecido é considerado no saldo projetado, mas a interface
+sinaliza a parcialidade e informa a quantidade de ocorrências sem valor.
+Somente regras atualmente Ativas participam, conforme DEC-036; Pausadas e
+Canceladas não geram novas previsões, mas transações já materializadas seguem
+no histórico financeiro.
+
+A leitura dos indicadores é somente leitura: não materializa ocorrências nem
+escreve no banco. As regras de geração e deduplicação ficam nos Services, não
+na interface. O cálculo do saldo disponível continua restrito a liquidações
+efetivas e permanece independente da projeção recorrente.
+
+Saldo calculado e Resultado acumulado deixam de ser exibidos na apresentação
+principal Mobile. Os cálculos e campos de domínio existentes são preservados
+nesta etapa para evitar remoção prematura de contratos usados por outros
+consumidores.
 
 A configuração do saldo inicial é feita na própria interface Mobile, no
 expander **Configurar saldo inicial**. O usuário informa o valor real e a

@@ -11,6 +11,9 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 # [Unreleased]
 
 ## Added
+- Sprint 10 e DEC-037: saldo projetado passou a incorporar ocorrências recorrentes futuras ainda não materializadas, com deduplicação pela chave da ocorrência, competência de Crédito pela DEC-019 e sinalização de valores desconhecidos.
+- Previsão recorrente integrada ao Financial Service sem materialização ou escrita no banco durante a leitura dos indicadores.
+- Testes de projeção recorrente, duplicidade, edição da regra, status, valores ausentes e virada de ano.
 
 - Réplica local anonimizada: exportação read-only da produção para pacote compactado com SHA-256 e anonimização de textos livres; importação separada apenas no PostgreSQL local, com dry-run padrão e confirmação explícita para substituição transacional.
 - ADR-010: isolamento explícito dos ambientes de execução e das réplicas locais.
@@ -67,6 +70,8 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 - A restauração preserva formas de pagamento textuais históricas fora do catálogo atual, evitando a falha de todo o lote por evolução das opções do app.
 
 ## Changed
+
+- Mobile simplificado para quatro indicadores principais: Pago, Pendente, Saldo disponível e Saldo projetado. Saldo calculado e Resultado acumulado saíram da apresentação principal, sem remoção dos cálculos de domínio.
 
 - Nova Transação e a Timeline passaram a usar `st.fragment` para que interações locais não reconstruam métricas, recorrências e barra lateral; gravações bem-sucedidas continuam provocando atualização completa.
 - A geração do backup foi movida para uma ação explícita. A barra lateral não consulta mais o histórico completo nem serializa o CSV em cada rerun.
@@ -208,6 +213,7 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
   sucesso prematuro.
 
 ---
+
 
 # [0.9.0]
 

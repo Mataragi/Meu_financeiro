@@ -33,10 +33,9 @@ mobile._render_metrics(dados)
     assert "RESUMO DO MÊS" in markdown
     assert "Pago" in markdown
     assert "Pendente" in markdown
-    assert "Saldo calculado" in markdown
+    assert "Saldo calculado" not in markdown
     assert "R$ 500,00" in markdown
     assert "R$ 200,00" in markdown
-    assert "R$ 1.000,00" in markdown
     assert "POSIÇÃO FINANCEIRA" in markdown
     assert "Saldo disponível" in markdown
     assert "Saldo projetado" in markdown
@@ -75,8 +74,10 @@ mobile._render_metrics(pd.DataFrame([
     assert "RESUMO DO MÊS" in markdown
     assert "POSIÇÃO FINANCEIRA" in markdown
     assert "R$ 1.200,00" in markdown
-    assert "R$ 800,00" in markdown
+    assert "R$ 800,00" not in markdown
     assert "R$ 900,00" in markdown
+    assert "Saldo calculado" not in markdown
+    assert "Resultado acumulado" not in markdown
 
 
 def test_opening_balance_form_does_not_accept_empty_value_as_zero(monkeypatch):
@@ -156,3 +157,36 @@ mobile._render_filters()
 
     assert not app.exception
     assert all(item.label != "Tipo de transação" for item in app.selectbox)
+
+
+def test_mobile_sinaliza_projecao_parcial_quando_recorrencia_nao_tem_valor(monkeypatch):
+    abertura = SimpleNamespace(
+        valor=Decimal("1000.00"),
+        data_base=date(2026, 12, 1),
+    )
+    posicao = SimpleNamespace(
+        saldo_disponivel=Decimal("1000.00"),
+        saldo_projetado=Decimal("900.00"),
+        ocorrencias_recorrentes_sem_valor=2,
+    )
+    monkeypatch.setattr(mobile, "carregar_saldo_inicial", lambda: abertura)
+    monkeypatch.setattr(mobile, "calcular_posicao_configurada", lambda _ref: posicao)
+
+    app = AppTest.from_string(
+        """
+import pandas as pd
+import streamlit as st
+from components import mobile
+st.session_state.ano_mobile = 2026
+st.session_state.mes_mobile = "DEZEMBRO"
+mobile._render_metrics(pd.DataFrame([
+    {"tipo": "Despesa", "status": "Pendente", "valor": 100.0},
+]))
+"""
+    ).run()
+
+    assert not app.exception
+    assert any(
+        "Projeção parcial" in item.value and "2 ocorrência(s)" in item.value
+        for item in app.caption
+    )

@@ -217,7 +217,7 @@ def test_pago_legado_sem_data_de_liquidacao_permanece_compativel():
 
 
 def test_posicao_consolidada_usa_historico_paginado(monkeypatch):
-    from services import database
+    from services import database, recurrence_service
 
     transacoes = _transacoes(
         {
@@ -233,6 +233,7 @@ def test_posicao_consolidada_usa_historico_paginado(monkeypatch):
         "carregar_dados",
         lambda *_args, **_kwargs: pytest.fail("Não deve consultar carregar_dados."),
     )
+    monkeypatch.setattr(recurrence_service, "listar_recorrencias", lambda: [])
 
     posicao = calcular_posicao_consolidada(date(2026, 10, 31), _saldo_inicial())
 
@@ -382,3 +383,188 @@ def test_fevereiro_bissexto_recebe_abertura_do_fechamento_de_janeiro():
     assert janeiro.saldo_disponivel == Decimal("375.00")
     assert fevereiro.saldo_abertura_competencia == Decimal("375.00")
     assert fevereiro.saldo_disponivel == Decimal("375.00")
+
+
+def test_saldo_projetado_inclui_recorrencia_futura_sem_alterar_caixa_real():
+    posicao = calcular_posicao_financeira(
+        _transacoes(),
+        date(2026, 12, 31),
+        _saldo_inicial(1000, date(2026, 12, 1)),
+        recorrencias=[{
+            "id": 11,
+            "descricao": "Internet",
+            "valor": 150,
+            "tipo": "Despesa",
+            "categoria": "Utilidades",
+            "forma_pagamento": "PIX",
+            "dia_programado": 15,
+            "periodicidade": "Mensal",
+            "data_inicio": "2026-01-01",
+            "data_fim": None,
+            "status_recorrencia": "Ativa",
+        }],
+        hoje=date(2026, 12, 7),
+    )
+
+    assert posicao.saldo_disponivel == Decimal("1000.00")
+    assert posicao.despesas_recorrentes_previstas == Decimal("150.00")
+    assert posicao.saldo_projetado == Decimal("850.00")
+    assert posicao.ocorrencias_recorrentes_previstas == 1
+    assert not posicao.saldo_projetado_parcial
+
+
+def test_saldo_projetado_nao_duplica_recorrencia_materializada():
+    transacoes = _transacoes(
+        {
+            "id": 100,
+            "recorrencia_id": 11,
+            "competencia_ocorrencia": "2026-12-01",
+            "tipo": "Despesa",
+            "status": "Pendente",
+            "valor": 75,
+            "ano": 2026,
+            "mes": "DEZEMBRO",
+            "data_liquidacao": None,
+        },
+    )
+    posicao = calcular_posicao_financeira(
+        transacoes,
+        date(2026, 12, 31),
+        _saldo_inicial(1000, date(2026, 12, 1)),
+        recorrencias=[{
+            "id": 11,
+            "descricao": "Internet",
+            "valor": 150,
+            "tipo": "Despesa",
+            "categoria": "Utilidades",
+            "forma_pagamento": "PIX",
+            "dia_programado": 15,
+            "periodicidade": "Mensal",
+            "data_inicio": "2026-01-01",
+            "data_fim": None,
+            "status_recorrencia": "Ativa",
+        }],
+        hoje=date(2026, 12, 7),
+    )
+
+    assert posicao.despesas_previstas == Decimal("75.00")
+    assert posicao.despesas_recorrentes_previstas == Decimal("0.00")
+    assert posicao.saldo_projetado == Decimal("925.00")
+
+
+def test_saldo_projetado_marca_previsao_parcial_por_valor_recorrente_ausente():
+    posicao = calcular_posicao_financeira(
+        _transacoes(),
+        date(2026, 12, 31),
+        _saldo_inicial(1000, date(2026, 12, 1)),
+        recorrencias=[{
+            "id": 11,
+            "descricao": "Conta sem valor",
+            "valor": None,
+            "tipo": "Despesa",
+            "categoria": "Utilidades",
+            "forma_pagamento": "PIX",
+            "dia_programado": 15,
+            "periodicidade": "Mensal",
+            "data_inicio": "2026-01-01",
+            "data_fim": None,
+            "status_recorrencia": "Ativa",
+        }],
+        hoje=date(2026, 12, 7),
+    )
+
+    assert posicao.saldo_disponivel == Decimal("1000.00")
+    assert posicao.saldo_projetado == Decimal("1000.00")
+    assert posicao.ocorrencias_recorrentes_sem_valor == 1
+    assert posicao.saldo_projetado_parcial
+
+
+def test_saldo_projetado_ignora_recorrencias_pausadas_e_canceladas():
+    recorrencia = {
+        "id": 11,
+        "descricao": "Conta",
+        "valor": 150,
+        "tipo": "Despesa",
+        "categoria": "Utilidades",
+        "forma_pagamento": "PIX",
+        "dia_programado": 15,
+        "periodicidade": "Mensal",
+        "data_inicio": "2026-01-01",
+        "data_fim": None,
+        "status_recorrencia": "Pausada",
+    }
+    posicao = calcular_posicao_financeira(
+        _transacoes(),
+        date(2026, 12, 31),
+        _saldo_inicial(1000, date(2026, 12, 1)),
+        recorrencias=[recorrencia],
+        hoje=date(2026, 12, 7),
+    )
+
+    assert posicao.saldo_disponivel == Decimal("1000.00")
+    assert posicao.saldo_projetado == Decimal("1000.00")
+    assert posicao.ocorrencias_recorrentes_previstas == 0
+
+
+def test_saldo_projetado_soma_receitas_e_subtrai_despesas_recorrentes():
+    recorrencias = [
+        {
+            "id": 11, "descricao": "Salário", "valor": 300,
+            "tipo": "Receita", "categoria": "Salário",
+            "forma_pagamento": "PIX", "dia_programado": 15,
+            "periodicidade": "Mensal", "data_inicio": "2026-01-01",
+            "data_fim": None, "status_recorrencia": "Ativa",
+        },
+        {
+            "id": 12, "descricao": "Internet", "valor": 100,
+            "tipo": "Despesa", "categoria": "Utilidades",
+            "forma_pagamento": "PIX", "dia_programado": 20,
+            "periodicidade": "Mensal", "data_inicio": "2026-01-01",
+            "data_fim": None, "status_recorrencia": "Ativa",
+        },
+    ]
+    posicao = calcular_posicao_financeira(
+        _transacoes(),
+        date(2026, 12, 31),
+        _saldo_inicial(1000, date(2026, 12, 1)),
+        recorrencias=recorrencias,
+        hoje=date(2026, 12, 7),
+    )
+
+    assert posicao.receitas_recorrentes_previstas == Decimal("300.00")
+    assert posicao.despesas_recorrentes_previstas == Decimal("100.00")
+    assert posicao.saldo_disponivel == Decimal("1000.00")
+    assert posicao.saldo_projetado == Decimal("1200.00")
+
+
+def test_ocorrencia_recorrente_paga_nao_e_somada_novamente():
+    transacoes = _transacoes(
+        {
+            "id": 100,
+            "recorrencia_id": 11,
+            "competencia_ocorrencia": "2026-12-01",
+            "tipo": "Despesa",
+            "status": "Pago",
+            "valor": 75,
+            "ano": 2026,
+            "mes": "DEZEMBRO",
+            "data_liquidacao": "2026-12-10",
+        },
+    )
+    posicao = calcular_posicao_financeira(
+        transacoes,
+        date(2026, 12, 31),
+        _saldo_inicial(1000, date(2026, 12, 1)),
+        recorrencias=[{
+            "id": 11, "descricao": "Internet", "valor": 150,
+            "tipo": "Despesa", "categoria": "Utilidades",
+            "forma_pagamento": "PIX", "dia_programado": 15,
+            "periodicidade": "Mensal", "data_inicio": "2026-01-01",
+            "data_fim": None, "status_recorrencia": "Ativa",
+        }],
+        hoje=date(2026, 12, 7),
+    )
+
+    assert posicao.saldo_disponivel == Decimal("925.00")
+    assert posicao.despesas_recorrentes_previstas == Decimal("0.00")
+    assert posicao.saldo_projetado == Decimal("925.00")

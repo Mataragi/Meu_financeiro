@@ -252,6 +252,133 @@ def gerar_ocorrencias_por_competencia_financeira(
 
 
 @dataclass(frozen=True)
+class PrevisaoFinanceiraRecorrencias:
+    """Totais de ocorrências futuras ainda não materializadas."""
+
+    receitas: Decimal
+    despesas: Decimal
+    quantidade_ocorrencias: int
+    quantidade_sem_valor: int
+
+
+def _id_recorrencia_para_chave(valor):
+    if valor is None or isinstance(valor, bool):
+        return None
+
+    try:
+        numero = Decimal(str(valor))
+        if not numero.is_finite():
+            return None
+        if numero == numero.to_integral_value():
+            return str(int(numero))
+    except (InvalidOperation, TypeError, ValueError):
+        pass
+
+    texto = str(valor).strip()
+    return texto or None
+
+
+def _competencia_ocorrencia_para_chave(valor):
+    if isinstance(valor, datetime):
+        valor = valor.date()
+    if isinstance(valor, date):
+        return date(valor.year, valor.month, 1)
+    if isinstance(valor, str):
+        try:
+            data = date.fromisoformat(valor.strip()[:10])
+        except ValueError:
+            return None
+        return date(data.year, data.month, 1)
+    return None
+
+
+def _chave_ocorrencia_materializada(registro):
+    id_normalizado = _id_recorrencia_para_chave(
+        registro.get("recorrencia_id")
+    )
+    competencia = _competencia_ocorrencia_para_chave(
+        registro.get("competencia_ocorrencia")
+    )
+    if id_normalizado is None or competencia is None:
+        return None
+    return id_normalizado, competencia
+
+
+def calcular_previsao_financeira_nao_materializada(
+    recorrencias,
+    transacoes,
+    referencia,
+    hoje=None,
+) -> PrevisaoFinanceiraRecorrencias:
+    """Calcula compromissos futuros ainda não representados em transacoes.
+
+    A previsão começa na competência financeira do mês local atual. Isso
+    inclui ocorrências ainda não materializadas deste mês mesmo quando o
+    dia programado já passou, além de compras do mês anterior que pertençam
+    à fatura atual. Competências financeiras anteriores não são reconstruídas.
+    Uma transação materializada, de qualquer status, sempre prevalece sobre
+    a regra recorrente identificada pela mesma chave.
+    """
+    data_referencia = _normalizar_data_referencia(referencia)
+    data_atual = _normalizar_data_referencia(hoje or date.today())
+    zero = Decimal("0.00")
+
+    if data_referencia < data_atual or recorrencias is None:
+        return PrevisaoFinanceiraRecorrencias(zero, zero, 0, 0)
+
+    competencia_inicio = date(data_atual.year, data_atual.month, 1)
+    competencia_fim = date(data_referencia.year, data_referencia.month, 1)
+    if competencia_fim < competencia_inicio:
+        return PrevisaoFinanceiraRecorrencias(zero, zero, 0, 0)
+
+    materializadas = {
+        chave
+        for registro in _normalizar_registros(transacoes)
+        if (chave := _chave_ocorrencia_materializada(registro)) is not None
+    }
+
+    ocorrencias = gerar_ocorrencias_por_competencia_financeira(
+        recorrencias,
+        competencia_inicio,
+        competencia_fim,
+    )
+
+    receitas = zero
+    despesas = zero
+    quantidade_sem_valor = 0
+    quantidade_considerada = 0
+
+    for ocorrencia in ocorrencias:
+        chave = (
+            _id_recorrencia_para_chave(ocorrencia.recorrencia_id),
+            ocorrencia.competencia_ocorrencia,
+        )
+        if chave in materializadas:
+            continue
+
+        quantidade_considerada += 1
+        if ocorrencia.valor is None:
+            quantidade_sem_valor += 1
+            continue
+
+        if ocorrencia.tipo == "Receita":
+            receitas += ocorrencia.valor
+        elif ocorrencia.tipo == "Despesa":
+            despesas += ocorrencia.valor
+        else:
+            raise ValueError(
+                f"Tipo de recorrência inválido para projeção: {ocorrencia.tipo!r}."
+            )
+
+    return PrevisaoFinanceiraRecorrencias(
+        receitas=receitas.quantize(_CENTAVOS, rounding=ROUND_HALF_UP),
+        despesas=despesas.quantize(_CENTAVOS, rounding=ROUND_HALF_UP),
+        quantidade_ocorrencias=quantidade_considerada,
+        quantidade_sem_valor=quantidade_sem_valor,
+    )
+
+
+@dataclass(frozen=True)
 class IndicadoresRecorrencia:
     """Totais conhecidos e contagens de ocorrências de um horizonte."""
 
