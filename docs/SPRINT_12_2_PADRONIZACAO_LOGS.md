@@ -1,7 +1,7 @@
 # Sprint 12.2 — Padronização de Logs e Tratamento de Erros
 
 **Data:** 07 de dezembro de 2026
-**Status:** implementação validada localmente; integração e CI do Pull Request pendentes.
+**Status:** integrado à `main` pelo PR #4; CI hospedado aprovado.
 **Branch:** `feat/sprint-12-padronizacao-logs`
 
 ## 1. Objetivo
@@ -40,4 +40,4 @@ Validação executada em 07/12/2026, na branch desta Sprint:
 - `pip check`: **nenhuma dependência quebrada**.
 - `git diff --check`: **aprovado**.
 
-Nenhuma migration, credencial ou operação de escrita no Supabase remoto foi executada. A integração permanece condicionada à revisão do Pull Request e ao CI hospedado.
+Nenhuma migration, credencial ou operação de escrita no Supabase remoto foi executada. A integração foi concluída pelo PR #4; a execução hospedada do GitHub Actions terminou com sucesso.

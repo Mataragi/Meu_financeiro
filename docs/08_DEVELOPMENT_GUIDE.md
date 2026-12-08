@@ -360,6 +360,13 @@ FINANCEIRO_PRO_TEST_POSTGRES=1 python -m pytest -q
 
 A suíte PostgreSQL inicia um container efêmero com `--network=none` e o remove ao final. O workflow não recebe nem utiliza credenciais do Supabase.
 
+Os testes funcionais entre camadas devem priorizar fluxos observáveis pelo usuário:
+interface Mobile (`AppTest`) → Service real → repositório de teste isolado →
+resultado financeiro calculado pelo Financial Service. O repositório em memória
+verifica contratos entre camadas, mas não substitui os testes PostgreSQL de
+atomicidade, concorrência, RPCs e privilégios. Testes funcionais nunca devem
+usar credenciais ou executar escritas no Supabase remoto.
+
 ### Logs da aplicação e proteção de dados
 
 - A inicialização de `app.py` chama `services.logging_config.configurar_logging()`; a configuração é idempotente para suportar os reruns do Streamlit sem duplicar handlers.
