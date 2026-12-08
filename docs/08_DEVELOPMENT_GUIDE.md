@@ -360,6 +360,15 @@ FINANCEIRO_PRO_TEST_POSTGRES=1 python -m pytest -q
 
 A suíte PostgreSQL inicia um container efêmero com `--network=none` e o remove ao final. O workflow não recebe nem utiliza credenciais do Supabase.
 
+### Logs da aplicação e proteção de dados
+
+- A inicialização de `app.py` chama `services.logging_config.configurar_logging()`; a configuração é idempotente para suportar os reruns do Streamlit sem duplicar handlers.
+- Os módulos obtêm loggers pelo namespace `financeiro_pro`, com nível `INFO` e formato padronizado de data/hora, severidade, módulo e mensagem.
+- Eventos de desempenho usam `LOGGER.info()` e preservam o prefixo `[PERF]`, incluindo duração, quantidade de consultas e cálculos, sem registrar argumentos ou conteúdo financeiro.
+- Falhas inesperadas tratadas na interface devem usar `registrar_falha_segura()`. O registro inclui o tipo da exceção e os frames (arquivo, função e linha), mas omite a mensagem da exceção e o texto-fonte da linha para reduzir o risco de expor respostas remotas ou dados financeiros.
+- Mensagens de validação esperadas continuam sendo apresentadas ao usuário por meio do feedback da interface; não devem gerar stack trace como se fossem falhas inesperadas.
+- Não registrar tokens, secrets, payloads, descrições de transações, valores, respostas brutas de APIs ou dados pessoais. Não usar `logger.exception()` para falhas de clientes externos sem sanitização explícita.
+
 ---
 
 # 12. Princípios Arquiteturais

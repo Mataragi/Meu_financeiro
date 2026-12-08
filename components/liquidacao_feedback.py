@@ -1,9 +1,9 @@
 """Feedback seguro e uniforme para ações de liquidação nas interfaces."""
 
-import logging
-
 import requests
 import streamlit as st
+
+from services.logging_config import obter_logger
 
 try:  # A classe concreta é fornecida pelo cliente PostgREST instalado.
     from postgrest.exceptions import APIError
@@ -11,7 +11,7 @@ except ImportError:  # pragma: no cover - mantém importável em ambientes míni
     APIError = ()
 
 
-LOGGER = logging.getLogger(__name__)
+LOGGER = obter_logger(__name__)
 ERROS_ESPERADOS_LIQUIDACAO = (ValueError, ConnectionError, TimeoutError, requests.RequestException)
 if APIError:
     ERROS_ESPERADOS_LIQUIDACAO += (APIError,)

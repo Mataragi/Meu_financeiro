@@ -1,4 +1,3 @@
-import logging
 from datetime import date
 
 import pandas as pd
@@ -19,6 +18,7 @@ from components.mobile_transactions import (
 )
 from services import recurrence_service
 from services.performance import medir_execucao, medir_interacao
+from services.logging_config import obter_logger, registrar_falha_segura
 from services.disponibilidade_service import (
     carregar_saldo_inicial,
     salvar_saldo_inicial,
@@ -33,6 +33,9 @@ from services.transaction_service import (
     carregar_historico_completo,
 )
 from utils.formatacao import formatar_real
+
+
+LOGGER = obter_logger(__name__)
 
 
 @medir_execucao("ui.render_select_style")
@@ -488,9 +491,11 @@ def _render_saldo_inicial_config(saldo_inicial):
                 salvar_saldo_inicial(valor, data_base)
             except ValueError as exc:
                 st.error(f"Não foi possível salvar o saldo inicial: {exc}")
-            except Exception:
-                logging.getLogger(__name__).exception(
-                    "Falha ao salvar saldo inicial no Financeiro Pro."
+            except Exception as exc:
+                registrar_falha_segura(
+                    LOGGER,
+                    "Falha ao salvar saldo inicial no Financeiro Pro.",
+                    exc,
                 )
                 st.error(
                     "Não foi possível salvar a configuração. Verifique a conexão e tente novamente."

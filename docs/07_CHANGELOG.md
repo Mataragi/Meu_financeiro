@@ -11,6 +11,8 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 # [Unreleased]
 
 ## Added
+- Sprint 12.2: módulo `services/logging_config.py` com configuração idempotente de logging, namespace `financeiro_pro` e registro seguro de falhas com tipo e localização dos frames, sem mensagem da exceção.
+- Testes para configuração de logging, idempotência, proteção contra exposição de mensagens sensíveis e registro de falhas inesperadas no backup.
 - Sprint 11: GitHub Actions executa Ruff, compilação e suíte completa com PostgreSQL efêmero; workflow sem secrets e com `contents: read`.
 - `requirements-dev.txt` fixa Ruff 0.17.6; SDK Supabase fixado em 2.31.0 após validação no ambiente do projeto.
 - `scripts/run_local.sh` inicia o app somente com Supabase local, exigindo credenciais loopback e definindo `FINANCEIRO_PRO_ENV=local` no processo.
@@ -76,6 +78,7 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 
 ## Changed
 
+- Logs de desempenho `[PERF]` passaram a usar `logging` padronizado, incluindo etapas da Timeline; falhas inesperadas nas operações de saldo inicial e backup passaram a registrar tipo e frames sem expor mensagens brutas de exceções externas.
 - Mobile simplificado para quatro indicadores principais: Pago, Pendente, Saldo disponível e Saldo projetado. Saldo calculado e Resultado acumulado saíram da apresentação principal, sem remoção dos cálculos de domínio.
 
 - Nova Transação e a Timeline passaram a usar `st.fragment` para que interações locais não reconstruam métricas, recorrências e barra lateral; gravações bem-sucedidas continuam provocando atualização completa.

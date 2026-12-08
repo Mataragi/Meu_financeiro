@@ -26,6 +26,7 @@ from components.mobile_helpers import (
     vencimento_seguro,
 )
 from services.performance import medir_execucao, medir_interacao
+from services.logging_config import obter_logger
 from services.transaction_service import (
     atualizar_registro,
     calcular_competencia_credito,
@@ -40,6 +41,8 @@ from utils.status import STATUS_PAGO, STATUS_PENDENTE
 from utils.tipo_transacao import TIPO_DESPESA, TIPO_RECEITA
 from services.timeline_service import preparar_timeline_unificada
 
+
+LOGGER = obter_logger(__name__)
 
 FORMAS_PAGAMENTO_NOVO = list(FORMAS_PAGAMENTO)
 FORMAS_PAGAMENTO_EDICAO = ["Não informado", *FORMAS_PAGAMENTO_NOVO]
@@ -844,10 +847,9 @@ def _render_transaction_expander_content(transacao, registro):
 def _render_category_expense_chart(df_lista, categoria_view):
     inicio_preparo = perf_counter()
     dados_grafico = preparar_dados_grafico_categorias(df_lista)
-    print(
-        f"[PERF] etapa=timeline.grafico_preparar_dados "
-        f"duracao_ms={(perf_counter() - inicio_preparo) * 1000:.2f}",
-        flush=True,
+    LOGGER.info(
+        "[PERF] etapa=timeline.grafico_preparar_dados duracao_ms=%.2f",
+        (perf_counter() - inicio_preparo) * 1000,
     )
     if dados_grafico.empty:
         st.info("Não há despesas com valores para compor o gráfico.")
@@ -892,10 +894,9 @@ def _render_category_expense_chart(df_lista, categoria_view):
     )
     inicio_render = perf_counter()
     st.altair_chart(grafico, width="stretch")
-    print(
-        f"[PERF] etapa=timeline.grafico_renderizar "
-        f"duracao_ms={(perf_counter() - inicio_render) * 1000:.2f}",
-        flush=True,
+    LOGGER.info(
+        "[PERF] etapa=timeline.grafico_renderizar duracao_ms=%.2f",
+        (perf_counter() - inicio_render) * 1000,
     )
 
 
@@ -949,10 +950,9 @@ def render_mobile_transaction_list(
         mes,
         status_view=status_view,
     )
-    print(
-        f"[PERF] etapa=timeline.preparar_eventos "
-        f"duracao_ms={(perf_counter() - inicio_preparo) * 1000:.2f}",
-        flush=True,
+    LOGGER.info(
+        "[PERF] etapa=timeline.preparar_eventos duracao_ms=%.2f",
+        (perf_counter() - inicio_preparo) * 1000,
     )
 
     inicio_filtros = perf_counter()
@@ -961,10 +961,9 @@ def render_mobile_transaction_list(
     df_lista = filtrar_forma_pagamento(df_lista, forma_pagamento_view)
     if busca:
         df_lista = filtrar_busca(df_lista, busca)
-    print(
-        f"[PERF] etapa=timeline.filtros_lista "
-        f"duracao_ms={(perf_counter() - inicio_filtros) * 1000:.2f}",
-        flush=True,
+    LOGGER.info(
+        "[PERF] etapa=timeline.filtros_lista duracao_ms=%.2f",
+        (perf_counter() - inicio_filtros) * 1000,
     )
 
     # O gráfico representa a competência selecionada, não o recorte
@@ -980,10 +979,9 @@ def render_mobile_transaction_list(
     df_grafico = filtrar_forma_pagamento(df_grafico, forma_pagamento_view)
     if busca:
         df_grafico = filtrar_busca(df_grafico, busca)
-    print(
-        f"[PERF] etapa=timeline.filtros_grafico "
-        f"duracao_ms={(perf_counter() - inicio_filtros_grafico) * 1000:.2f}",
-        flush=True,
+    LOGGER.info(
+        "[PERF] etapa=timeline.filtros_grafico duracao_ms=%.2f",
+        (perf_counter() - inicio_filtros_grafico) * 1000,
     )
 
     _render_category_expense_chart(df_grafico, categoria_view)
@@ -1054,9 +1052,10 @@ def render_mobile_transaction_list(
                 on_change="rerun",
             )
             _render_transaction_expander_content(transacao, registro)
-    print(
-        f"[PERF] etapa=timeline.renderizar_lista "
-        f"duracao_ms={(perf_counter() - inicio_render_lista) * 1000:.2f} "
-        f"registros={len(df_lista)} grupos={df_lista['_timeline_group_key'].nunique(dropna=False)}",
-        flush=True,
+    LOGGER.info(
+        "[PERF] etapa=timeline.renderizar_lista duracao_ms=%.2f "
+        "registros=%d grupos=%d",
+        (perf_counter() - inicio_render_lista) * 1000,
+        len(df_lista),
+        df_lista["_timeline_group_key"].nunique(dropna=False),
     )

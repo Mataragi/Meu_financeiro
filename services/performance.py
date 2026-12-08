@@ -7,8 +7,11 @@ from contextvars import ContextVar
 from functools import wraps
 from time import perf_counter
 
+from services.logging_config import obter_logger
+
 
 _INTERACAO_ATIVA = ContextVar("financeiro_pro_interacao", default=None)
+LOGGER = obter_logger(__name__)
 
 
 def registrar_consulta_supabase():
@@ -62,13 +65,15 @@ def medir_interacao(nome):
             finally:
                 duracao_ms = (perf_counter() - inicio) * 1000
                 _INTERACAO_ATIVA.reset(token)
-                print(
-                    f"[PERF] interacao={nome} duracao_ms={duracao_ms:.2f} "
-                    f"consultas_supabase={contexto['consultas_supabase']} "
-                    f"calculos={sum(contexto['calculos'].values())} "
-                    f"detalhe_calculos={contexto['calculos']} "
-                    f"resultado={resultado}",
-                    flush=True,
+                LOGGER.info(
+                    "[PERF] interacao=%s duracao_ms=%.2f consultas_supabase=%d "
+                    "calculos=%d detalhe_calculos=%s resultado=%s",
+                    nome,
+                    duracao_ms,
+                    contexto["consultas_supabase"],
+                    sum(contexto["calculos"].values()),
+                    contexto["calculos"],
+                    resultado,
                 )
 
         return executar
@@ -76,7 +81,7 @@ def medir_interacao(nome):
 
 
 def medir_execucao(nome):
-    """Registra duração e resultado diretamente no stdout, sem expor argumentos."""
+    """Registra duração e resultado no logger, sem expor argumentos."""
     def decorar(funcao):
         @wraps(funcao)
         def executar(*args, **kwargs):
@@ -89,10 +94,11 @@ def medir_execucao(nome):
                 raise
             finally:
                 duracao_ms = (perf_counter() - inicio) * 1000
-                print(
-                    f"[PERF] etapa={nome} duracao_ms={duracao_ms:.2f} "
-                    f"resultado={resultado}",
-                    flush=True,
+                LOGGER.info(
+                    "[PERF] etapa=%s duracao_ms=%.2f resultado=%s",
+                    nome,
+                    duracao_ms,
+                    resultado,
                 )
 
         # Preserva a interface usada pelo cache do Streamlit (clear, etc.).

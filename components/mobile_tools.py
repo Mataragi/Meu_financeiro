@@ -1,11 +1,14 @@
 import pandas as pd
 import streamlit as st
 
+from services.logging_config import obter_logger, registrar_falha_segura
 from services.transaction_service import (
     gerar_backup_transacoes,
     validar_backup_csv,
     restaurar_backup_historico,
 )
+
+LOGGER = obter_logger(__name__)
 
 
 def render_mobile_tools():
@@ -29,7 +32,12 @@ def render_mobile_tools():
         else:
             try:
                 backup = gerar_backup_transacoes()
-            except Exception:
+            except Exception as exc:
+                registrar_falha_segura(
+                    LOGGER,
+                    "Falha ao gerar backup de transações.",
+                    exc,
+                )
                 st.error(
                     "Não foi possível gerar o backup. Verifique a conexão e se o "
                     "contrato de exportação está atualizado com o banco de dados."
@@ -92,7 +100,12 @@ def render_mobile_tools():
                         quantidade = restaurar_backup_historico(dados_validos)
                     except ValueError as exc:
                         st.error(f"Backup não restaurado: {exc}")
-                    except Exception:
+                    except Exception as exc:
+                        registrar_falha_segura(
+                            LOGGER,
+                            "Falha ao restaurar backup de transações.",
+                            exc,
+                        )
                         st.error(
                             "Não foi possível confirmar a conclusão da restauração. "
                             "Antes de tentar novamente, verifique se a tabela de "
