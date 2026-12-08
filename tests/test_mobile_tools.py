@@ -73,3 +73,24 @@ def test_backup_vazio_mantem_mensagem_sem_download(monkeypatch):
 
     assert not app.get("download_button")
     assert any("Nenhum dado disponível" in item.value for item in app.info)
+
+def test_falha_inesperada_no_backup_e_registrada_sem_expor_detalhes(monkeypatch):
+    falha = RuntimeError("resposta remota com dado financeiro confidencial")
+    registros = []
+
+    def gerar_backup_com_falha():
+        raise falha
+
+    monkeypatch.setattr(mobile_tools, "gerar_backup_transacoes", gerar_backup_com_falha)
+    monkeypatch.setattr(
+        mobile_tools,
+        "registrar_falha_segura",
+        lambda logger, mensagem, erro: registros.append((mensagem, erro)),
+    )
+
+    app = _app().run()
+    app.button("preparar_backup_mobile").click().run()
+
+    assert registros == [("Falha ao gerar backup de transações.", falha)]
+    assert any("Não foi possível gerar o backup" in item.value for item in app.error)
+    assert not app.exception

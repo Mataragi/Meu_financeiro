@@ -1,15 +1,38 @@
+import logging
+from io import StringIO
+
 import pytest
 
+from services.logging_config import obter_logger
 from services.performance import medir_execucao
 
 
-def test_medir_execucao_preserva_retorno_e_registra_duracao(capsys):
+@pytest.fixture
+def logs_performance():
+    stream = StringIO()
+    logger = obter_logger("services.performance")
+    handler = logging.StreamHandler(stream)
+    nivel_anterior = logger.level
+    propagacao_anterior = logger.propagate
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    try:
+        yield stream
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
+        logger.setLevel(nivel_anterior)
+        logger.propagate = propagacao_anterior
+
+
+def test_medir_execucao_preserva_retorno_e_registra_duracao(logs_performance):
     @medir_execucao("teste.operacao")
     def operacao(valor):
         return valor * 2
 
     assert operacao(21) == 42
-    saida = capsys.readouterr().out
+    saida = logs_performance.getvalue()
 
     assert "[PERF] etapa=teste.operacao" in saida
     assert "duracao_ms=" in saida
@@ -17,7 +40,7 @@ def test_medir_execucao_preserva_retorno_e_registra_duracao(capsys):
     assert "21" not in saida
 
 
-def test_medir_execucao_registra_erro_e_preserva_excecao(capsys):
+def test_medir_execucao_registra_erro_e_preserva_excecao(logs_performance):
     @medir_execucao("teste.falha")
     def operacao():
         raise ValueError("falha esperada")
@@ -25,7 +48,7 @@ def test_medir_execucao_registra_erro_e_preserva_excecao(capsys):
     with pytest.raises(ValueError, match="falha esperada"):
         operacao()
 
-    saida = capsys.readouterr().out
+    saida = logs_performance.getvalue()
     assert "etapa=teste.falha" in saida
     assert "resultado=erro" in saida
 
@@ -44,7 +67,7 @@ def test_medir_execucao_preserva_clear_do_cache():
     assert chamadas == ["clear"]
 
 
-def test_medir_interacao_registra_consultas_reais_e_duracao(capsys):
+def test_medir_interacao_registra_consultas_reais_e_duracao(logs_performance):
     from services.performance import medir_interacao, registrar_consulta_supabase
 
     @medir_interacao("teste_interacao")
@@ -54,7 +77,7 @@ def test_medir_interacao_registra_consultas_reais_e_duracao(capsys):
         return "ok"
 
     assert interacao() == "ok"
-    saida = capsys.readouterr().out
+    saida = logs_performance.getvalue()
 
     assert "interacao=teste_interacao" in saida
     assert "consultas_supabase=2" in saida
@@ -63,7 +86,7 @@ def test_medir_interacao_registra_consultas_reais_e_duracao(capsys):
     assert "resultado=ok" in saida
 
 
-def test_medir_interacao_compartilha_contador_em_chamadas_aninhadas(capsys):
+def test_medir_interacao_compartilha_contador_em_chamadas_aninhadas(logs_performance):
     from services.performance import medir_interacao, registrar_consulta_supabase
 
     @medir_interacao("externa")
@@ -76,7 +99,7 @@ def test_medir_interacao_compartilha_contador_em_chamadas_aninhadas(capsys):
         registrar_consulta_supabase()
 
     externa()
-    saida = capsys.readouterr().out
+    saida = logs_performance.getvalue()
 
     assert saida.count("interacao=") == 1
     assert "interacao=externa" in saida
@@ -84,7 +107,7 @@ def test_medir_interacao_compartilha_contador_em_chamadas_aninhadas(capsys):
     assert "calculos=0" in saida
 
 
-def test_medir_calculo_contabiliza_calculos_por_nome(capsys):
+def test_medir_calculo_contabiliza_calculos_por_nome(logs_performance):
     from services.performance import medir_calculo, medir_interacao
 
     @medir_calculo("timeline")
@@ -97,12 +120,12 @@ def test_medir_calculo_contabiliza_calculos_por_nome(capsys):
         preparar()
 
     interacao()
-    saida = capsys.readouterr().out
+    saida = logs_performance.getvalue()
     assert "calculos=2" in saida
     assert "detalhe_calculos={'timeline': 2}" in saida
 
 
-def test_proxy_supabase_conta_execute_em_table_e_rpc(monkeypatch, capsys):
+def test_proxy_supabase_conta_execute_em_table_e_rpc(monkeypatch, logs_performance):
     from services import supabase_client
     from services.performance import medir_interacao
 
@@ -131,7 +154,7 @@ def test_proxy_supabase_conta_execute_em_table_e_rpc(monkeypatch, capsys):
         supabase_client.supabase.rpc("funcao_teste", {}).execute()
 
     interacao()
-    saida = capsys.readouterr().out
+    saida = logs_performance.getvalue()
 
     assert "interacao=proxy_supabase" in saida
     assert "consultas_supabase=2" in saida
