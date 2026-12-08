@@ -1,6 +1,6 @@
 # Sprint 11 — Estabilização e Segurança Operacional
 
-**Status:** implementação local concluída; homologação de hospedagem e publicação pendentes.
+**Status revisado em 08/12/2026:** implementação e CI hospedado concluídos; homologação operacional parcial. Ver também a auditoria final da Sprint 12.4.
 **Data:** 07 de dezembro de 2026
 **Escopo:** esteira automatizada, validação real das RPCs, alinhamento do histórico de migrations e consolidação documental.
 **Produção:** somente consultas read-only; nenhuma migration ou escrita executada.
@@ -36,15 +36,15 @@ Validação final executada após todas as alterações:
 - `git diff --check`: **aprovado**.
 - Suíte completa com `FINANCEIRO_PRO_TEST_POSTGRES=1`: **569 aprovados**, incluindo 16 testes PostgreSQL de integração.
 
-Os testes PostgreSQL usam container efêmero `--network=none`, removido ao final. Nenhum teste usa o Supabase remoto. O workflow foi validado pelos mesmos comandos localmente; sua primeira execução hospedada depende de publicar os arquivos no GitHub.
+Os testes PostgreSQL usam container efêmero `--network=none`, removido ao final. Nenhum teste usa o Supabase remoto. O workflow foi posteriormente publicado e executado com sucesso no GitHub Actions: PR #4 (Sprint 12.2), PR #5 (Sprint 12.3) e execução push #7 no merge commit 74615e0.
 
 ## 4. Pendências que exigem acesso externo ou decisão
 
-1. Conferir no Streamlit Cloud se a aplicação está restrita por allow-list/controle de acesso. O backend utiliza `service_role` e o app não possui Supabase Auth; a configuração da hospedagem não é verificável pelo banco.
+1. Acesso da hospedagem: conferência manual posterior confirmada pelo usuário. A aplicação está restrita e exige login em janela anônima. Como a configuração não é verificável pelo banco nem pelo CI, repetir a checagem após mudanças nas permissões do Streamlit Cloud.
 2. Confirmar no ambiente de deploy a variável `FINANCEIRO_PRO_ENV=production`. O código mantém o padrão `production` quando ausente para não quebrar o app; não alterar esse contrato antes de confirmar a configuração da hospedagem.
 3. O projeto demo está pausado (`INACTIVE`). Reativação não foi tentada, pois pode gerar cobrança e não é necessária para as alterações locais.
 4. Reconciliar o baseline ausente na história de migrations de produção antes de qualquer `db push`.
-5. Publicar as alterações no GitHub e observar a primeira execução real do workflow.
+5. Concluído: workflow publicado e validado em execuções hospedadas dos PRs #4 e #5; a execução push #7 da main também terminou com sucesso.
 6. Executar homologação visual manual da Sprint 10 e dos fluxos principais na versão hospedada.
 
 ## 5. Fora do escopo

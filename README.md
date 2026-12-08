@@ -151,6 +151,8 @@ trabalhar com réplicas locais anonimizadas sem misturar credenciais ou dados.
   e procedimento para resolver conflitos antes de implementar.
 - [Sprint 11](docs/SPRINT_11_ESTABILIZACAO_SEGURANCA.md): CI, validação das RPCs e
   pendências de segurança operacional.
+- [Auditoria final da Sprint 12.4](docs/SPRINT_12_4_AUDITORIA_FINAL_SEGURANCA_DOCUMENTACAO.md):
+  controles verificados, riscos remanescentes e limites da homologação externa.
 
 
 ## ✅ Qualidade e testes

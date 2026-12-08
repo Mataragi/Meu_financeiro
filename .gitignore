@@ -7,3 +7,9 @@ logs/
 
 # Dados locais de teste e réplicas anonimizadas
 .local/
+
+# Arquivos locais de ambiente e credenciais
+.env
+.env.*
+!.env.example
+!.env.*.example
