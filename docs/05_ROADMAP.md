@@ -74,7 +74,7 @@ O sistema atualmente possui:
 
 ✔ Documentação
 
-◐ CI GitHub Actions implementada localmente na Sprint 11; primeira execução remota pendente
+✔ CI GitHub Actions implementada; execução hospedada aprovada no PR #4 (Sprint 12.2)
 
 A partir deste ponto o projeto entra na fase de consolidação.
 

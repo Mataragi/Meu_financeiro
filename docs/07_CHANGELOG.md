@@ -11,6 +11,7 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 # [Unreleased]
 
 ## Added
+- Sprint 12.3: testes funcionais ponta a ponta da interface Mobile ao Transaction Service e repositório de teste, com reconciliação dos indicadores financeiros, ciclo de compra no Crédito/fatura sem despesa duplicada e parcelamento na virada de ano com exclusão integral do grupo.
 - Sprint 12.2: módulo `services/logging_config.py` com configuração idempotente de logging, namespace `financeiro_pro` e registro seguro de falhas com tipo e localização dos frames, sem mensagem da exceção.
 - Testes para configuração de logging, idempotência, proteção contra exposição de mensagens sensíveis e registro de falhas inesperadas no backup.
 - Sprint 11: GitHub Actions executa Ruff, compilação e suíte completa com PostgreSQL efêmero; workflow sem secrets e com `contents: read`.
