@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 07 de dezembro de 2026
+**Última atualização:** 08 de dezembro de 2026
 
 ---
 
@@ -176,15 +176,15 @@ Padronizar:
 
 Status
 
-🟠 Pendente de homologação da hospedagem.
+🟡 Homologação parcial. O acesso privado do Streamlit Cloud foi confirmado manualmente pelo usuário; permanecem pendentes a confirmação independente das variáveis do deploy e a reconciliação do histórico de migrations.
 
-- Produção Supabase: `ACTIVE_HEALTHY`; RLS habilitado nas tabelas públicas verificadas e privilégios de tabela observados somente para `service_role`.
-- A RPC `excluir_recorrencia(bigint)` está aplicada em produção e permite execução somente por `service_role`.
-- A aplicação usa `service_role` no backend e ainda não possui Supabase Auth ou isolamento por usuário. A configuração de acesso privado/allow-list no Streamlit Cloud precisa ser conferida manualmente antes de qualquer exposição pública.
-- `FINANCEIRO_PRO_ENV` continua com padrão `production` no código. O script `scripts/run_local.sh` força `local` e exige credenciais loopback. Não alterar o padrão antes de confirmar e configurar a variável no deploy, para evitar indisponibilidade.
-- Projeto Supabase demo está `INACTIVE`; não reativar sem decisão explícita sobre custo/uso.
-- O baseline `20260801000000` não consta no histórico remoto de produção. Não executar `db push` nesse projeto antes de reconciliar o histórico com `migration repair` e revisar o plano.
-
+- A última verificação read-only documentada para a produção Supabase (07/12/2026) registrou `ACTIVE_HEALTHY`, RLS habilitado nas cinco tabelas públicas verificadas e privilégios de tabela concedidos somente a `service_role`.
+- A RPC `excluir_recorrencia(bigint)` foi observada em produção com execução restrita a `service_role`.
+- O usuário confirmou que a aplicação hospedada está restrita e que o acesso em janela anônima exige login. Essa configuração é externa ao repositório e não pode ser validada pelo CI; revalidar após mudanças nas regras de compartilhamento.
+- A aplicação usa `service_role` no backend e ainda não possui Supabase Auth ou isolamento por usuário/tenant. A allow-list da hospedagem é uma barreira crítica: qualquer pessoa autorizada na aplicação opera com o acesso do backend.
+- `FINANCEIRO_PRO_ENV` mantém o padrão `production` no código. O script `scripts/run_local.sh` força `local` e exige endpoint loopback. A variável configurada no Streamlit Cloud não foi inspecionada nesta auditoria; confirmar explicitamente `FINANCEIRO_PRO_ENV=production` no deploy.
+- O projeto Supabase demo está `INACTIVE`; não reativar sem decisão explícita sobre custo/uso.
+- O baseline `20260801000000` não consta no histórico remoto de produção na última consulta documentada. Não executar `db push` nesse projeto antes de reconciliar o histórico com `migration repair` e revisar o plano.
 ---
 
 # 5. Fase 2 — Experiência do Usuário

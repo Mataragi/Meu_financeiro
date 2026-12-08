@@ -58,4 +58,4 @@ Validação executada em 07/12/2026:
 - `pip check`: **nenhuma dependência quebrada**.
 - `git diff --check`: **aprovado**.
 
-Nenhuma migration, credencial ou operação de escrita no Supabase remoto foi executada. A integração permanece condicionada à revisão e CI do Pull Request.
+Nenhuma migration, credencial ou operação de escrita no Supabase remoto foi executada. O PR #5 foi integrado à main pelo merge commit 74615e0303957b46a353ce7b08f2daa91debeba2; a execução hospedada do CI no PR concluiu com sucesso, registrando 577 testes aprovados.

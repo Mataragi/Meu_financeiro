@@ -8,7 +8,7 @@
 
 **Status:** Documento Vivo
 
-**Última atualização:** 07 de dezembro de 2026
+**Última atualização:** 08 de dezembro de 2026
 
 ---
 
@@ -133,6 +133,7 @@ Meu_financeiro/
 ├── tests/             # unitários, AppTest e integração PostgreSQL
 ├── docs/              # arquitetura, produto, decisões e Sprints
 ├── .streamlit/        # secrets locais; secrets.toml é ignorado pelo Git
+├── .env*              # variáveis locais; arquivos de ambiente são ignorados
 ├── requirements.txt
 └── pytest.ini
 ```
