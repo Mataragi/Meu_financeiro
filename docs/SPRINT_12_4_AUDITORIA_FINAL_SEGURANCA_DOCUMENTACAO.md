@@ -1,7 +1,7 @@
 # Sprint 12.4 — Auditoria Final de Segurança e Documentação
 
 **Data:** 08 de dezembro de 2026
-**Status:** auditoria concluída; ajustes documentais e de proteção local preparados para revisão no PR.
+**Status:** integrado à main pelo PR #6; CI hospedado aprovado (run #8, 577 testes).
 **Base auditada:** `main` no commit 74615e0303957b46a353ce7b08f2daa91debeba2.
 
 ## 1. Objetivo e escopo
