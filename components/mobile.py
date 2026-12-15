@@ -4,7 +4,14 @@ import pandas as pd
 import streamlit as st
 
 from components.mobile_actions import render_mobile_transaction_actions
-from components.mobile_constants import ANOS, MESES, STATUS_VIEW, TIPO_VIEW
+from components.mobile_constants import (
+    ANOS,
+    CATEGORIA_VIEW,
+    FORMA_PAGAMENTO_VIEW,
+    MESES,
+    STATUS_VIEW,
+    TIPO_VIEW,
+)
 from components.mobile_debts import render_mobile_debts
 from components.mobile_helpers import calcular_metricas
 from components.mobile_recurrences import (
@@ -394,34 +401,58 @@ def _render_filters():
     if st.session_state.get("modo_timeline_mobile") == "Timeline":
         st.session_state["modo_timeline_mobile"] = "Todos"
 
-    col_ano, col_mes, col_status = st.columns(3, gap="small")
-    with col_ano:
-        ano = st.selectbox("Ano", ANOS, key="ano_mobile")
-    with col_mes:
-        mes = st.selectbox(
-            "📅 Mês",
-            MESES,
-            index=MESES.index(st.session_state.mes_mobile),
-            key="mes_mobile",
-        )
-    with col_status:
-        status = st.selectbox(
-            "Status",
-            STATUS_VIEW,
-            key="modo_timeline_mobile",
-        )
+    fluxo_ativo = st.session_state.get("mobile_fluxo_ativo", "Transações")
+    categoria = "Todas"
+    forma_pagamento = "Todos"
+    busca = ""
 
-    # O filtro de tipo pertence à tela de Transações. Em Recorrências,
-    # a análise já possui seu próprio filtro dentro do expander correspondente.
-    tipo = None
-    if st.session_state.get("mobile_fluxo_ativo", "Transações") == "Transações":
-        tipo = st.selectbox(
-            "Tipo de transação",
-            TIPO_VIEW,
-            key="tipo_view_mobile",
-            help="Mostra somente receitas ou somente despesas na lista de transações.",
-        )
-    return ano, mes, status, tipo
+    with st.expander("🔎 Filtro", expanded=False):
+        col_ano, col_mes, col_status = st.columns(3, gap="small")
+        with col_ano:
+            ano = st.selectbox("Ano", ANOS, key="ano_mobile")
+        with col_mes:
+            mes = st.selectbox(
+                "📅 Mês",
+                MESES,
+                index=MESES.index(st.session_state.mes_mobile),
+                key="mes_mobile",
+            )
+        with col_status:
+            status = st.selectbox(
+                "Status",
+                STATUS_VIEW,
+                key="modo_timeline_mobile",
+            )
+
+        if fluxo_ativo == "Transações":
+            tipo = st.selectbox(
+                "Tipo de transação",
+                TIPO_VIEW,
+                key="tipo_view_mobile",
+                help="Mostra somente receitas ou somente despesas na lista de transações.",
+            )
+            col_categoria, col_pagamento = st.columns(2, gap="small")
+            with col_categoria:
+                categoria = st.selectbox(
+                    "Categoria",
+                    CATEGORIA_VIEW,
+                    key="categoria_view_mobile",
+                )
+            with col_pagamento:
+                forma_pagamento = st.selectbox(
+                    "Forma de pagamento",
+                    FORMA_PAGAMENTO_VIEW,
+                    key="forma_pagamento_view_mobile",
+                )
+            busca = st.text_input(
+                "🔍 Buscar transação",
+                placeholder="Ex: carro, mercado...",
+                key="busca_transacao_mobile",
+            ).strip()
+        else:
+            tipo = None
+
+    return ano, mes, status, tipo, categoria, forma_pagamento, busca
 
 
 def _render_metric_cards(titulo, cards):
@@ -505,6 +536,160 @@ def _render_saldo_inicial_config(saldo_inicial):
                 st.rerun()
 
 
+def _texto_detalhamento(valor, padrao=""):
+    """Converte campos opcionais em texto sem expor NaN/NaT na interface."""
+    if valor is None:
+        return padrao
+    try:
+        if pd.isna(valor):
+            return padrao
+    except (TypeError, ValueError):
+        pass
+    texto = str(valor).strip()
+    return texto or padrao
+
+
+def _formatar_competencia_detalhamento(valor):
+    if isinstance(valor, date):
+        return valor.strftime("%m/%Y")
+    return _texto_detalhamento(valor, "Competência não informada")
+
+
+def _render_secao_detalhamento(titulo, total, itens, vazio):
+    st.markdown(f"**{titulo}**")
+    st.caption(f"Total: {formatar_real(total)}")
+    if not itens:
+        st.caption(vazio)
+        return
+
+    for descricao, complemento, valor in itens:
+        coluna_descricao, coluna_valor = st.columns(
+            [3, 1],
+            vertical_alignment="center",
+        )
+        with coluna_descricao:
+            # st.text mantém descrições cadastradas pelo usuário como texto puro.
+            st.text(descricao)
+            if complemento:
+                st.caption(complemento)
+        with coluna_valor:
+            st.write(
+                "Valor não informado"
+                if valor is None
+                else formatar_real(valor)
+            )
+
+
+def _render_detalhamento_saldo_projetado(posicao, expanded=False):
+    """Apresenta a composição já calculada, sem repetir regras financeiras."""
+    with st.expander("Detalhamento do saldo projetado", expanded=expanded):
+        st.markdown("**Saldo disponível**")
+        st.write(formatar_real(posicao.saldo_disponivel))
+        st.divider()
+
+        pendencias = getattr(posicao, "pendencias", pd.DataFrame())
+        if not isinstance(pendencias, pd.DataFrame):
+            pendencias = pd.DataFrame()
+
+        def _itens_pendentes(tipo):
+            if pendencias.empty or "tipo" not in pendencias.columns:
+                return []
+            itens = []
+            for registro in pendencias.loc[
+                pendencias["tipo"] == tipo
+            ].to_dict("records"):
+                descricao = _texto_detalhamento(
+                    registro.get("descricao"),
+                    "Lançamento sem descrição",
+                )
+                complemento = [
+                    _texto_detalhamento(registro.get("categoria")),
+                    _texto_detalhamento(registro.get("competencia_referencia")),
+                    _texto_detalhamento(registro.get("forma_pagamento")),
+                ]
+                itens.append((
+                    descricao,
+                    " · ".join(parte for parte in complemento if parte),
+                    registro.get("valor_calculado", registro.get("valor")),
+                ))
+            return itens
+
+        _render_secao_detalhamento(
+            "Receitas pendentes",
+            getattr(posicao, "receitas_previstas", 0),
+            _itens_pendentes("Receita"),
+            "Nenhuma receita pendente na referência.",
+        )
+        st.divider()
+        _render_secao_detalhamento(
+            "Despesas pendentes",
+            getattr(posicao, "despesas_previstas", 0),
+            _itens_pendentes("Despesa"),
+            "Nenhuma despesa pendente na referência.",
+        )
+        st.divider()
+
+        recorrencias = getattr(
+            posicao,
+            "detalhes_recorrencias_previstas",
+            (),
+        )
+
+        def _itens_recorrentes(tipo):
+            itens = []
+            for ocorrencia in recorrencias:
+                if getattr(ocorrencia, "tipo", None) != tipo:
+                    continue
+                descricao = _texto_detalhamento(
+                    getattr(ocorrencia, "descricao", None),
+                    "Recorrência sem descrição",
+                )
+                data_programada = getattr(ocorrencia, "data_programada", None)
+                data_texto = (
+                    data_programada.strftime("%d/%m/%Y")
+                    if isinstance(data_programada, date)
+                    else "Data programada não informada"
+                )
+                competencia = _formatar_competencia_detalhamento(
+                    getattr(ocorrencia, "competencia_financeira", None)
+                )
+                categoria = _texto_detalhamento(
+                    getattr(ocorrencia, "categoria", None)
+                )
+                forma_pagamento = _texto_detalhamento(
+                    getattr(ocorrencia, "forma_pagamento", None)
+                )
+                complemento = [
+                    f"Programada em {data_texto}",
+                    f"Competência financeira {competencia}",
+                    categoria,
+                    forma_pagamento,
+                ]
+                itens.append((
+                    descricao,
+                    " · ".join(parte for parte in complemento if parte),
+                    getattr(ocorrencia, "valor", None),
+                ))
+            return itens
+
+        _render_secao_detalhamento(
+            "Receitas recorrentes previstas",
+            getattr(posicao, "receitas_recorrentes_previstas", 0),
+            _itens_recorrentes("Receita"),
+            "Nenhuma receita recorrente adicional prevista.",
+        )
+        st.divider()
+        _render_secao_detalhamento(
+            "Despesas recorrentes previstas",
+            getattr(posicao, "despesas_recorrentes_previstas", 0),
+            _itens_recorrentes("Despesa"),
+            "Nenhuma despesa recorrente adicional prevista.",
+        )
+        st.divider()
+        st.markdown("**Saldo projetado**")
+        st.write(formatar_real(posicao.saldo_projetado))
+
+
 @medir_execucao("ui.metricas")
 def _render_metrics(df_base):
     """Mostra os quatro indicadores financeiros principais."""
@@ -585,6 +770,8 @@ def _render_metrics(df_base):
                 f"Movimentação liquidada no período: {formatar_real(movimentacao_mes)}"
             )
 
+        _render_detalhamento_saldo_projetado(posicao)
+
     _render_saldo_inicial_config(saldo_inicial)
 
 
@@ -651,20 +838,12 @@ def render_mobile():
     _render_select_style()
     _render_mobile_styles()
 
-    # O placeholder mantém os indicadores acima do cabeçalho verde,
-    # embora dependam dos filtros renderizados logo depois dele.
+    # Os placeholders preservam a ordem visual aprovada sem antecipar
+    # a leitura dos filtros em relação ao formulário e à listagem.
     metrics_placeholder = st.empty()
 
     _render_mobile_header()
-    ano, mes, status_view, tipo_view = _render_filters()
-    df_base = _carregar_dados_da_competencia(ano, mes)
 
-    with metrics_placeholder.container():
-        _render_metrics(df_base)
-
-    st.divider()
-
-    # Botões reais em colunas iguais: evita depender do layout interno de st.radio.
     if "mobile_fluxo_ativo" not in st.session_state:
         st.session_state["mobile_fluxo_ativo"] = "Transações"
 
@@ -698,23 +877,46 @@ def render_mobile():
             st.rerun()
 
     fluxo_ativo = st.session_state["mobile_fluxo_ativo"]
+    form_placeholder = st.empty()
+    filtros_placeholder = st.empty()
+    with filtros_placeholder.container():
+        (
+            ano,
+            mes,
+            status_view,
+            tipo_view,
+            categoria_view,
+            forma_pagamento_view,
+            busca_view,
+        ) = _render_filters()
 
     if fluxo_ativo == "Transações":
-        render_mobile_transaction_form(ano, mes)
-        st.divider()
-        # A Timeline unificada precisa dos dois status no mesmo histórico
-        # para combinar pagos e pendentes pela data de referência correta.
+        with form_placeholder.container():
+            render_mobile_transaction_form(ano, mes)
+    else:
+        with form_placeholder.container():
+            render_mobile_recurrence_form()
+
+    df_base = _carregar_dados_da_competencia(ano, mes)
+    with metrics_placeholder.container():
+        _render_metrics(df_base)
+
+    st.divider()
+
+    if fluxo_ativo == "Transações":
         df_historico = carregar_historico_completo()
         render_mobile_transaction_list(
             df_base,
             mes,
             status_view=status_view,
             tipo_view=tipo_view,
+            categoria_view=categoria_view,
+            forma_pagamento_view=forma_pagamento_view,
+            busca=busca_view,
             ano=ano,
             df_historico=df_historico,
         )
     else:
-        render_mobile_recurrence_form()
         render_mobile_recurrence_list()
 
     _render_mobile_sidebar_actions(df_base, mes)

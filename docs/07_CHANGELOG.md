@@ -22,6 +22,8 @@ O formato deste documento é inspirado no padrão **Keep a Changelog**.
 - DEC-038: contrato de qualidade automatizada antes da integração.
 - Sprint 10 e DEC-037: saldo projetado passou a incorporar ocorrências recorrentes futuras ainda não materializadas, com deduplicação pela chave da ocorrência, competência de Crédito pela DEC-019 e sinalização de valores desconhecidos.
 - Previsão recorrente integrada ao Financial Service sem materialização ou escrita no banco durante a leitura dos indicadores.
+- Detalhamento expansível do Saldo projetado lista pendências individuais e recorrências ainda não materializadas, reutilizando os dados do Financial Service sem recalcular regras ou executar novas consultas.
+- Filtros da interface Mobile reorganizados em um único expander recolhido por padrão, reunindo período, status, tipo, categoria, forma de pagamento e busca; a Timeline recebe os valores selecionados sem manter controles duplicados no fragmento.
 - Testes de projeção recorrente, duplicidade, edição da regra, status, valores ausentes e virada de ano.
 
 - Réplica local anonimizada: exportação read-only da produção para pacote compactado com SHA-256 e anonimização de textos livres; importação separada apenas no PostgreSQL local, com dry-run padrão e confirmação explícita para substituição transacional.

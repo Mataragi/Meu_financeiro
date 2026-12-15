@@ -920,3 +920,36 @@ def test_previsao_financeira_considera_credito_do_mes_anterior_na_fatura_atual()
 
     assert previsao.despesas == Decimal("100.00")
     assert previsao.quantidade_ocorrencias == 1
+
+def test_previsao_financeira_disponibiliza_itens_exatos_ainda_nao_materializados():
+    transacoes = pd.DataFrame(
+        [{
+            "recorrencia_id": 11,
+            "competencia_ocorrencia": "2026-12-01",
+            "valor": 75,
+            "status": "Pendente",
+        }]
+    )
+    recorrencias = [
+        _recorrencia(id=11, descricao="Já materializada", valor=100),
+        _recorrencia(id=12, descricao="Sem valor", valor=None),
+        _recorrencia(id=13, descricao="Outra conta", valor=50),
+    ]
+
+    previsao = analytics.calcular_previsao_financeira_nao_materializada(
+        recorrencias,
+        transacoes,
+        date(2026, 12, 31),
+        hoje=date(2026, 12, 7),
+    )
+
+    assert previsao.despesas == Decimal("50.00")
+    assert previsao.quantidade_ocorrencias == 2
+    assert previsao.quantidade_sem_valor == 1
+    assert [item.recorrencia_id for item in previsao.itens] == [12, 13]
+    assert [item.descricao for item in previsao.itens] == [
+        "Sem valor",
+        "Outra conta",
+    ]
+    assert previsao.itens[0].valor is None
+    assert previsao.itens[1].valor == Decimal("50.00")

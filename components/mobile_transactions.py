@@ -10,8 +10,6 @@ import streamlit as st
 from components.mobile_constants import (
     ANOS,
     CATEGORIAS,
-    CATEGORIA_VIEW,
-    FORMA_PAGAMENTO_VIEW,
     MESES,
 )
 from components.mobile_helpers import (
@@ -907,8 +905,10 @@ def render_mobile_transaction_list(
     df_base,
     mes,
     status_view="Todos",
-    forma_pagamento_view=None,
+    forma_pagamento_view="Todos",
     tipo_view="Todos",
+    categoria_view="Todas",
+    busca="",
     ano=None,
     df_historico=None,
 ):
@@ -916,27 +916,6 @@ def render_mobile_transaction_list(
         '<div class="financeiro-pro-transactions-title">Timeline · Movimentações</div>',
         unsafe_allow_html=True,
     )
-
-    col_categoria, col_pagamento = st.columns(2, gap="small")
-    with col_categoria:
-        categoria_view = st.selectbox(
-            "Categoria",
-            CATEGORIA_VIEW,
-            key="categoria_view_mobile",
-        )
-
-    with col_pagamento:
-        forma_pagamento_view = st.selectbox(
-            "Forma de pagamento",
-            FORMA_PAGAMENTO_VIEW,
-            key="forma_pagamento_view_mobile",
-        )
-
-    busca = st.text_input(
-        "🔍 Buscar transação",
-        placeholder="Ex: carro, mercado...",
-        key="busca_transacao_mobile",
-    ).strip()
 
     if mes == "Selecione":
         st.info("Selecione um MÊS para visualizar os registros.")

@@ -19,7 +19,7 @@ def test_mobile_compose_recorrencias_uma_vez_na_ordem_aprovada(monkeypatch):
     monkeypatch.setattr(
         mobile,
         "_render_filters",
-        lambda: eventos.append("filtros") or (2026, "OUTUBRO", "Todos", "Todos"),
+        lambda: eventos.append("filtros") or (2026, "OUTUBRO", "Todos", "Todos", "Todas", "Todos", ""),
     )
     monkeypatch.setattr(
         mobile.recurrence_service,
@@ -79,10 +79,10 @@ def test_mobile_compose_recorrencias_uma_vez_na_ordem_aprovada(monkeypatch):
 
     assert eventos == [
         "filtros",
+        ("nova_transacao", 2026, "OUTUBRO"),
         ("sincronizar", 2026, "OUTUBRO"),
         ("carregar", "OUTUBRO", 2026),
         "metricas",
-        ("nova_transacao", 2026, "OUTUBRO"),
         "historico",
         ("transacoes", "OUTUBRO", "Todos", "Todos"),
     ]
@@ -180,7 +180,7 @@ def test_fluxo_recorrencias_exibe_apenas_gestao_de_regras(monkeypatch):
     monkeypatch.setattr(
         mobile,
         "_render_filters",
-        lambda: (2026, "OUTUBRO", "Todos", "Todos"),
+        lambda: (2026, "OUTUBRO", "Todos", "Todos", "Todas", "Todos", ""),
     )
     monkeypatch.setattr(
         mobile,

@@ -137,8 +137,18 @@ def test_timeline_fragment_usa_frames_carregados_e_nao_consulta_servicos(monkeyp
     def renderizar_timeline():
         import pandas as pd
 
+        from components import mobile as mobile_ui
         from components import mobile_transactions as transaction_ui
 
+        (
+            _ano,
+            _mes,
+            status,
+            tipo,
+            categoria,
+            pagamento,
+            busca,
+        ) = mobile_ui._render_filters()
         dados = pd.DataFrame([ {
             "id": 901,
             "descricao": "Conta de teste",
@@ -154,7 +164,15 @@ def test_timeline_fragment_usa_frames_carregados_e_nao_consulta_servicos(monkeyp
             "data_liquidacao": None,
         }])
         transaction_ui.render_mobile_transaction_list(
-            dados, "OUTUBRO", ano=2026, df_historico=dados
+            dados,
+            "OUTUBRO",
+            status_view=status,
+            tipo_view=tipo,
+            categoria_view=categoria,
+            forma_pagamento_view=pagamento,
+            busca=busca,
+            ano=2026,
+            df_historico=dados,
         )
 
     app = AppTest.from_function(renderizar_timeline).run()
@@ -162,11 +180,11 @@ def test_timeline_fragment_usa_frames_carregados_e_nao_consulta_servicos(monkeyp
     assert not app.exception
     assert any("Conta de teste" in expander.label for expander in app.expander)
 
-    # AppTest não oferece um evento de abertura/fechamento do expander;
-    # os filtros são interações locais reais dentro do mesmo fragment.
-    app.selectbox[0].select("Moradia").run()
+    # Os controles ficam no expander externo; a Timeline recebe seus valores
+    # e continua trabalhando apenas com os DataFrames já carregados.
+    next(item for item in app.selectbox if item.label == "Categoria").select("Moradia").run()
     assert not app.exception
-    app.text_input[0].set_value("mercado").run()
+    next(item for item in app.text_input if item.label == "🔍 Buscar transação").set_value("mercado").run()
     assert not app.exception
 
 

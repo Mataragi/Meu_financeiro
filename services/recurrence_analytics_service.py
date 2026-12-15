@@ -253,12 +253,13 @@ def gerar_ocorrencias_por_competencia_financeira(
 
 @dataclass(frozen=True)
 class PrevisaoFinanceiraRecorrencias:
-    """Totais de ocorrências futuras ainda não materializadas."""
+    """Totais e ocorrências futuras ainda não materializadas."""
 
     receitas: Decimal
     despesas: Decimal
     quantidade_ocorrencias: int
     quantidade_sem_valor: int
+    itens: tuple[OcorrenciaRecorrente, ...] = ()
 
 
 def _id_recorrencia_para_chave(valor):
@@ -347,6 +348,7 @@ def calcular_previsao_financeira_nao_materializada(
     despesas = zero
     quantidade_sem_valor = 0
     quantidade_considerada = 0
+    itens = []
 
     for ocorrencia in ocorrencias:
         chave = (
@@ -357,6 +359,7 @@ def calcular_previsao_financeira_nao_materializada(
             continue
 
         quantidade_considerada += 1
+        itens.append(ocorrencia)
         if ocorrencia.valor is None:
             quantidade_sem_valor += 1
             continue
@@ -375,6 +378,7 @@ def calcular_previsao_financeira_nao_materializada(
         despesas=despesas.quantize(_CENTAVOS, rounding=ROUND_HALF_UP),
         quantidade_ocorrencias=quantidade_considerada,
         quantidade_sem_valor=quantidade_sem_valor,
+        itens=tuple(itens),
     )
 
 

@@ -58,6 +58,7 @@ class PosicaoFinanceira:
     ocorrencias_recorrentes_sem_valor: int
     saldo_projetado_parcial: bool
     pendencias: pd.DataFrame
+    detalhes_recorrencias_previstas: tuple[object, ...]
     pagamentos_legados_sem_data: int
     saldo_abertura_competencia: Decimal
     movimentacao_liquidada_competencia: Decimal
@@ -161,6 +162,7 @@ def calcular_posicao_financeira(
         pendencias.append(
             {
                 **registro.to_dict(),
+                "valor_calculado": valor,
                 "competencia_referencia": _formatar_competencia(competencia),
                 "data_liquidacao_efetiva": liquidacao,
             }
@@ -209,6 +211,7 @@ def calcular_posicao_financeira(
         ocorrencias_recorrentes_sem_valor=previsao_recorrencias.quantidade_sem_valor,
         saldo_projetado_parcial=previsao_recorrencias.quantidade_sem_valor > 0,
         pendencias=pd.DataFrame(pendencias),
+        detalhes_recorrencias_previstas=previsao_recorrencias.itens,
         pagamentos_legados_sem_data=pagamentos_legados_sem_data,
         saldo_abertura_competencia=_arredondar(saldo_abertura_competencia),
         movimentacao_liquidada_competencia=_arredondar(
