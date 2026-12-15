@@ -70,6 +70,7 @@ def test_tres_indicadores_separam_competencia_liquidacao_e_pendencia_antiga():
     assert outubro.resultado_acumulado == Decimal("-1000.00")
     assert outubro.saldo_projetado == Decimal("0.00")
     assert len(outubro.pendencias) == 1
+    assert outubro.pendencias.iloc[0]["valor_calculado"] == Decimal("1000.00")
     assert outubro.pendencias.iloc[0]["competencia_referencia"] == "Outubro/2026"
 
     assert novembro.saldo_disponivel == Decimal("0.00")
@@ -410,6 +411,13 @@ def test_saldo_projetado_inclui_recorrencia_futura_sem_alterar_caixa_real():
     assert posicao.despesas_recorrentes_previstas == Decimal("150.00")
     assert posicao.saldo_projetado == Decimal("850.00")
     assert posicao.ocorrencias_recorrentes_previstas == 1
+    assert len(posicao.detalhes_recorrencias_previstas) == 1
+    ocorrencia = posicao.detalhes_recorrencias_previstas[0]
+    assert ocorrencia.descricao == "Internet"
+    assert ocorrencia.categoria == "Utilidades"
+    assert ocorrencia.valor == Decimal("150.00")
+    assert ocorrencia.data_programada == date(2026, 12, 15)
+    assert ocorrencia.competencia_financeira == date(2026, 12, 1)
     assert not posicao.saldo_projetado_parcial
 
 
@@ -449,6 +457,7 @@ def test_saldo_projetado_nao_duplica_recorrencia_materializada():
 
     assert posicao.despesas_previstas == Decimal("75.00")
     assert posicao.despesas_recorrentes_previstas == Decimal("0.00")
+    assert posicao.detalhes_recorrencias_previstas == ()
     assert posicao.saldo_projetado == Decimal("925.00")
 
 
@@ -476,6 +485,8 @@ def test_saldo_projetado_marca_previsao_parcial_por_valor_recorrente_ausente():
     assert posicao.saldo_disponivel == Decimal("1000.00")
     assert posicao.saldo_projetado == Decimal("1000.00")
     assert posicao.ocorrencias_recorrentes_sem_valor == 1
+    assert len(posicao.detalhes_recorrencias_previstas) == 1
+    assert posicao.detalhes_recorrencias_previstas[0].valor is None
     assert posicao.saldo_projetado_parcial
 
 

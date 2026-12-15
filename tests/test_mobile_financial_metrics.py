@@ -189,3 +189,149 @@ mobile._render_metrics(pd.DataFrame([
         "Projeção parcial" in item.value and "2 ocorrência(s)" in item.value
         for item in app.caption
     )
+
+def test_mobile_exibe_composicao_real_do_saldo_projetado(monkeypatch):
+    import pandas as pd
+
+    abertura = SimpleNamespace(
+        valor=Decimal("500.00"),
+        data_base=date(2026, 12, 1),
+    )
+    ocorrencias = (
+        SimpleNamespace(
+            tipo="Receita",
+            descricao="Salário",
+            categoria="Renda",
+            forma_pagamento="PIX",
+            valor=Decimal("300.00"),
+            data_programada=date(2026, 12, 30),
+            competencia_financeira=date(2026, 12, 1),
+        ),
+        SimpleNamespace(
+            tipo="Despesa",
+            descricao="Academia",
+            categoria="Saúde",
+            forma_pagamento="Débito",
+            valor=Decimal("60.00"),
+            data_programada=date(2026, 12, 20),
+            competencia_financeira=date(2026, 12, 1),
+        ),
+    )
+    posicao = SimpleNamespace(
+        saldo_disponivel=Decimal("500.00"),
+        saldo_projetado=Decimal("700.00"),
+        receitas_previstas=Decimal("80.00"),
+        despesas_previstas=Decimal("120.00"),
+        receitas_recorrentes_previstas=Decimal("300.00"),
+        despesas_recorrentes_previstas=Decimal("60.00"),
+        ocorrencias_recorrentes_sem_valor=0,
+        pendencias=pd.DataFrame([
+            {
+                "tipo": "Receita",
+                "descricao": "Serviço recebido",
+                "categoria": "Serviços",
+                "valor": 80,
+                "valor_calculado": Decimal("80.00"),
+                "competencia_referencia": "Dezembro/2026",
+                "forma_pagamento": "PIX",
+            },
+            {
+                "tipo": "Despesa",
+                "descricao": "Conta de internet",
+                "categoria": "Moradia",
+                "valor": 120,
+                "valor_calculado": Decimal("120.00"),
+                "competencia_referencia": "Dezembro/2026",
+                "forma_pagamento": "Boleto",
+            },
+        ]),
+        detalhes_recorrencias_previstas=ocorrencias,
+    )
+    monkeypatch.setattr(mobile, "carregar_saldo_inicial", lambda: abertura)
+    monkeypatch.setattr(mobile, "calcular_posicao_configurada", lambda _ref: posicao)
+    render_detalhamento = mobile._render_detalhamento_saldo_projetado
+    monkeypatch.setattr(
+        mobile,
+        "_render_detalhamento_saldo_projetado",
+        lambda dados: render_detalhamento(dados, expanded=True),
+    )
+
+    app = AppTest.from_string(
+        """
+import pandas as pd
+import streamlit as st
+from components import mobile
+st.session_state.ano_mobile = 2026
+st.session_state.mes_mobile = "DEZEMBRO"
+mobile._render_metrics(pd.DataFrame())
+"""
+    ).run()
+
+    assert not app.exception
+    detalhamento = next(
+        item for item in app.expander
+        if item.label == "Detalhamento do saldo projetado"
+    )
+    assert detalhamento.proto.expanded
+
+    assert not app.exception
+    markdown = "\n".join(item.value for item in app.markdown)
+    captions = "\n".join(item.value for item in app.caption)
+    texto = "\n".join(item.value for item in app.text)
+    assert "Receitas pendentes" in markdown
+    assert "Despesas pendentes" in markdown
+    assert "Receitas recorrentes previstas" in markdown
+    assert "Despesas recorrentes previstas" in markdown
+    assert "Saldo projetado" in markdown
+    assert "Serviço recebido" in texto
+    assert "Conta de internet" in texto
+    assert "Salário" in texto
+    assert "Academia" in texto
+    assert "Programada em 30/12/2026" in captions
+    assert "Competência financeira 12/2026" in captions
+
+
+def test_mobile_filters_group_all_transaction_selectors_in_one_collapsed_expander():
+    app = AppTest.from_string(
+        """
+from components import mobile
+mobile._render_filters()
+"""
+    ).run()
+
+    assert not app.exception
+    assert len(app.expander) == 1
+    filtros = app.expander[0]
+    assert filtros.label == "🔎 Filtro"
+    assert not filtros.proto.expanded
+    labels = [
+        item.label
+        for item in filtros.selectbox
+    ]
+    assert labels == [
+        "Ano",
+        "📅 Mês",
+        "Status",
+        "Tipo de transação",
+        "Categoria",
+        "Forma de pagamento",
+    ]
+    assert len(filtros.text_input) == 1
+    assert filtros.text_input[0].label == "🔍 Buscar transação"
+
+
+def test_mobile_recurrence_filters_expander_hides_transaction_only_selectors():
+    app = AppTest.from_string(
+        """
+import streamlit as st
+from components import mobile
+st.session_state["mobile_fluxo_ativo"] = "Recorrências"
+mobile._render_filters()
+"""
+    ).run()
+
+    assert not app.exception
+    assert len(app.expander) == 1
+    labels = [item.label for item in app.expander[0].selectbox]
+    assert labels == ["Ano", "📅 Mês", "Status"]
+    assert len(app.expander[0].text_input) == 0
