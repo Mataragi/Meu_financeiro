@@ -234,4 +234,4 @@ def render_dashboard():
 
                         st.rerun()
 
- 
+ st.title("Financeiro Pro • TESTE DEPLOY")
